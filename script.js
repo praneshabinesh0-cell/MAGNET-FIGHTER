@@ -214,6 +214,50 @@
           }
         }
         object.update(dt);
+        const hitX = clamp(object.x, object.radius + 6, WIDTH - object.radius - 6);
+        const hitY = clamp(object.y, object.radius + 6, HEIGHT - object.radius - 6);
+        if (hitX !== object.x) object.vx = -object.vx * 0.62;
+        if (hitY !== object.y) object.vy = -object.vy * 0.62;
+        object.x = hitX;
+        object.y = hitY;
+      }
+      this.resolveObjectCollisions();
+    }
+
+    resolveObjectCollisions() {
+      for (let i = 0; i < this.objects.length; i += 1) {
+        const first = this.objects[i];
+        if (first.held) continue;
+        for (let j = i + 1; j < this.objects.length; j += 1) {
+          const second = this.objects[j];
+          if (second.held) continue;
+          let dx = second.x - first.x;
+          let dy = second.y - first.y;
+          let distance = Math.hypot(dx, dy);
+          const minimumDistance = first.radius + second.radius;
+          if (distance >= minimumDistance) continue;
+          if (distance === 0) {
+            dx = 1;
+            dy = 0;
+            distance = 1;
+          }
+          const nx = dx / distance;
+          const ny = dy / distance;
+          const overlap = minimumDistance - distance;
+          const totalMass = first.mass + second.mass;
+          first.x -= nx * overlap * (second.mass / totalMass);
+          first.y -= ny * overlap * (second.mass / totalMass);
+          second.x += nx * overlap * (first.mass / totalMass);
+          second.y += ny * overlap * (first.mass / totalMass);
+          const relativeSpeed = (second.vx - first.vx) * nx + (second.vy - first.vy) * ny;
+          if (relativeSpeed >= 0) continue;
+          const restitution = first.thrown || second.thrown ? 0.68 : 0.28;
+          const impulse = (-(1 + restitution) * relativeSpeed) / (1 / first.mass + 1 / second.mass);
+          first.vx -= (impulse * nx) / first.mass;
+          first.vy -= (impulse * ny) / first.mass;
+          second.vx += (impulse * nx) / second.mass;
+          second.vy += (impulse * ny) / second.mass;
+        }
       }
     }
 
