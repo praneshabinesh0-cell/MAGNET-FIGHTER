@@ -57,6 +57,32 @@
     }
   }
 
+  class UpgradePickup {
+    constructor(x, y, type) {
+      this.x = x;
+      this.y = y;
+      this.type = type;
+      this.life = 14;
+    }
+
+    render(ctx, time) {
+      ctx.save();
+      ctx.translate(this.x, this.y + Math.sin(time * 4) * 4);
+      ctx.fillStyle = "#183c43";
+      ctx.strokeStyle = "#5ef3dc";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#c5fff1";
+      ctx.font = "900 13px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(this.type.slice(0, 1).toUpperCase(), 0, 5);
+      ctx.restore();
+    }
+  }
+
   class ExplosiveBarrel extends PhysicsObject {
     constructor(x, y) {
       super(x, y, { name: "explosive barrel", mass: 1.2, radius: 17, magneticMass: 1, color: "#b84d3e" });
@@ -452,6 +478,12 @@
       this.pullHeld = false;
       this.repelHeld = false;
       this.orbiting = [];
+      this.orbitCapacity = 3;
+      this.pullRange = 220;
+      this.rechargeRate = 10;
+      this.explosiveRepel = false;
+      this.pickups = [];
+      this.kills = 0;
       this.objects = [
         new PhysicsObject(310, 190),
         new PhysicsObject(650, 200, { color: "#7f6951" }),
@@ -559,7 +591,7 @@
       if (this.pullHeld && this.player.energy > 0 && !this.isJammed()) {
         this.player.energy = Math.max(0, this.player.energy - dt * (18 + this.orbiting.length * 3));
       } else {
-        this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + dt * 10);
+        this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + dt * this.rechargeRate);
       }
       this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
       this.meleeFlash = Math.max(0, this.meleeFlash - dt);
@@ -611,7 +643,7 @@
           object.vx += (dx / distance) * force * dt;
           object.vy += (dy / distance) * force * dt;
           object.magnetized = true;
-          if (distance < 30 && this.orbiting.length < 3) {
+          if (distance < 30 && this.orbiting.length < this.orbitCapacity) {
             object.held = true;
             this.orbiting.push(object);
           }
@@ -637,7 +669,7 @@
           enemy.vx += (dx / distance) * force * dt;
           enemy.vy += (dy / distance) * force * dt;
           enemy.magnetized = true;
-          if (distance < 30 && this.orbiting.length < 3) {
+          if (distance < 30 && this.orbiting.length < this.orbitCapacity) {
             enemy.held = true;
             this.orbiting.push(enemy);
           }
@@ -659,6 +691,14 @@
       }
       this.updateProjectiles(dt);
       for (const hazard of this.hazards) hazard.update(dt, this.time, this.enemies);
+      for (const pickup of this.pickups) {
+        pickup.life -= dt;
+        if (Math.hypot(pickup.x - this.player.x, pickup.y - this.player.y) < this.player.radius + 16) {
+          this.applyUpgrade(pickup);
+          pickup.life = 0;
+        }
+      }
+      this.pickups = this.pickups.filter((pickup) => pickup.life > 0);
       this.resolveEnemyImpacts();
       this.resolveObjectCollisions();
     }
@@ -696,7 +736,7 @@
       const previousEnemyCount = this.enemies.length;
       for (const object of this.objects) {
         if (!object.thrown || Math.hypot(object.vx, object.vy) < 180) continue;
-        if (object.explosive && !object.exploded && this.enemies.some((enemy) =>
+        if ((object.explosive || object.explosiveRepel) && !object.exploded && this.enemies.some((enemy) =>
           Math.hypot(enemy.x - object.x, enemy.y - object.y) <= enemy.radius + object.radius)) {
           this.detonate(object);
           continue;
@@ -725,12 +765,25 @@
         }
       }
       this.objects = this.objects.filter((object) => !object.removed);
+      const defeatedEnemies = this.enemies.filter((enemy) => enemy.defeated);
       this.enemies = this.enemies.filter((enemy) => !enemy.defeated);
       if (this.enemies.length < previousEnemyCount) {
         const defeated = previousEnemyCount - this.enemies.length;
         this.recharge(defeated * 14);
-        for (let count = 0; count < defeated; count += 1) this.awardCombo(250);
+        for (const enemy of defeatedEnemies) {
+          this.kills += 1;
+          this.awardCombo(250);
+          if (this.kills % 2 === 0) this.pickups.push(new UpgradePickup(enemy.x, enemy.y, ["wide", "orbit", "recharge", "blast"][(this.kills / 2 - 1) % 4]));
+        }
       }
+    }
+
+    applyUpgrade(pickup) {
+      if (pickup.type === "wide") this.pullRange += 30;
+      if (pickup.type === "orbit") this.orbitCapacity += 2;
+      if (pickup.type === "recharge") this.rechargeRate += 5;
+      if (pickup.type === "blast") this.explosiveRepel = true;
+      this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + 25);
     }
 
     awardCombo(points) {
@@ -845,7 +898,7 @@
       const dx = object.x - this.player.x;
       const dy = object.y - this.player.y;
       const distance = Math.hypot(dx, dy);
-      if (distance > 220) return false;
+      if (distance > this.pullRange) return false;
       const angle = Math.atan2(dy, dx);
       return Math.abs(Math.atan2(Math.sin(angle - this.player.aim), Math.cos(angle - this.player.aim))) < 0.62;
     }
@@ -859,6 +912,7 @@
         object.thrown = true;
         object.kineticImpact = true;
         object.hitEnemies = new Set();
+        object.explosiveRepel = this.explosiveRepel;
         object.vx = directionX * 690 + this.player.vx * 0.35;
         object.vy = directionY * 690 + this.player.vy * 0.35;
       }
@@ -936,7 +990,7 @@
       ctx.strokeRect(4, 4, WIDTH - 8, HEIGHT - 8);
 
       const fieldColor = this.repelHeld ? "#ff684d" : this.pullHeld ? "#35e7f0" : "#b7d2d7";
-      const fieldRadius = 210;
+      const fieldRadius = this.pullRange;
       ctx.save();
       ctx.translate(this.player.x, this.player.y);
       ctx.rotate(this.player.aim);
@@ -958,6 +1012,7 @@
 
       this.renderTethers(ctx);
       for (const object of this.objects) object.render(ctx);
+      for (const pickup of this.pickups) pickup.render(ctx, this.time);
       for (const projectile of this.projectiles) projectile.render(ctx);
       for (const enemy of this.enemies) enemy.render(ctx);
       for (const hazard of this.hazards) hazard.render(ctx);
