@@ -28,7 +28,7 @@
       hazards: [["tesla", 180, 270], ["tesla", 780, 270]] },
     { name: "Mag-Lev Freight Train", waves: [["sniper", "drone", "drone"], ["sniper", "sniper", "shield"], ["sniper", "golem", "drone"]],
       objects: [["anchor", 240, 270], ["anchor", 720, 270], ["crate", 470, 200]],
-      hazards: [["spikes", 350, 500, 260, 18]] },
+      hazards: [["spikes", 350, 500, 260, 18]], trainCars: [[80, 120, 800, 95], [80, 325, 800, 95]] },
     { name: "Stone Quarry Outpost", waves: [["golem", "drone", "drone"], ["golem", "golem"], ["golem", "shield", "drone"]],
       objects: [["crate", 290, 180], ["crate", 680, 350], ["anchor", 500, 130]],
       hazards: [["crusher", 440, 270, 80, 28]] },
@@ -533,6 +533,38 @@
     }
   }
 
+  class TrainCar {
+    constructor(x, y, width, height, index) {
+      this.x = x;
+      this.baseY = y;
+      this.y = y;
+      this.width = width;
+      this.height = height;
+      this.index = index;
+    }
+
+    update(now) {
+      this.y = this.baseY + Math.sin(now * 0.8 + this.index) * 5;
+    }
+
+    render(ctx) {
+      ctx.save();
+      ctx.fillStyle = "rgba(49, 64, 71, .35)";
+      ctx.strokeStyle = "#526971";
+      ctx.lineWidth = 2;
+      ctx.fillRect(this.x, this.y, this.width, this.height);
+      ctx.strokeRect(this.x, this.y, this.width, this.height);
+      for (let x = this.x + 20; x < this.x + this.width; x += 74) {
+        ctx.strokeStyle = "rgba(147, 168, 171, .18)";
+        ctx.beginPath();
+        ctx.moveTo(x, this.y + 8);
+        ctx.lineTo(x, this.y + this.height - 8);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   class Player {
     constructor() {
       this.x = WIDTH / 2;
@@ -656,6 +688,7 @@
       this.enemies = [];
       this.projectiles = [];
       this.hazards = [];
+      this.trainCars = [];
       this.explosions = [];
       this.empFields = [];
       this.sparks = [];
@@ -748,6 +781,7 @@
       const level = this.levels[index];
       this.objects = level.objects.map(([type, x, y]) => this.createObject(type, x, y));
       this.hazards = level.hazards.map((hazard) => this.createHazard(hazard));
+      this.trainCars = (level.trainCars || []).map((car, index) => new TrainCar(...car, index));
       this.enemies = [];
       this.projectiles = [];
       this.spawnWave();
@@ -811,6 +845,7 @@
       this.comboTimer = Math.max(0, this.comboTimer - dt);
       if (this.comboTimer === 0) this.combo = 0;
       this.player.update(dt, this.keys, this.mouse);
+      for (const trainCar of this.trainCars) trainCar.update(this.time);
       this.grappleTarget = null;
       this.orbiting = this.orbiting.filter((object) => this.objects.includes(object) || this.enemies.includes(object));
       this.orbiting.forEach((object, index) => {
@@ -1223,6 +1258,7 @@
       ctx.strokeStyle = "#273b42";
       ctx.lineWidth = 8;
       ctx.strokeRect(4, 4, WIDTH - 8, HEIGHT - 8);
+      for (const trainCar of this.trainCars) trainCar.render(ctx);
 
       const fieldColor = this.repelHeld ? "#ff684d" : this.pullHeld ? "#35e7f0" : "#b7d2d7";
       const fieldRadius = this.pullRange;
