@@ -750,7 +750,11 @@
       if (type === "golem") return new StoneGolem(x, y);
       if (type === "colossus") return new ScrapColossus(x, y);
       if (type === "sniper") return new RailgunSniper(x, y);
-      if (type === "leech") return new PolarityLeech(x, y);
+      if (type === "leech") {
+        const leech = new PolarityLeech(x, y);
+        if (this.levelIndex === 7) leech.jamRadius = 178;
+        return leech;
+      }
       throw new Error(`Unknown enemy type: ${type}`);
     }
 
