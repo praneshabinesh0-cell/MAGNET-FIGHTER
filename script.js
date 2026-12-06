@@ -6,6 +6,7 @@
   const State = Object.freeze({
     MENU: "MENU",
     PLAYING: "PLAYING",
+    LEVEL_SELECT: "LEVEL_SELECT",
     LEVEL_CLEAR: "LEVEL_CLEAR",
     GAME_OVER: "GAME_OVER"
   });
@@ -786,6 +787,8 @@
       this.combo = 0;
       this.comboTimer = 0;
       this.bestCombo = 0;
+      this.unlockedLevels = new Set([0]);
+      this.levelScores = {};
       this.loadLevel(0);
       this.frame = this.frame.bind(this);
       window.addEventListener("keydown", (event) => {
@@ -797,6 +800,10 @@
         }
         if ((event.code === "KeyE" || event.code === "ShiftLeft" || event.code === "ShiftRight") &&
             this.state === State.PLAYING) this.polarityPulse();
+        if (event.code === "KeyL" &&
+            (this.state === State.MENU || this.state === State.GAME_OVER || this.state === State.LEVEL_CLEAR)) {
+          this.state = State.LEVEL_SELECT;
+        }
       });
       window.addEventListener("keyup", (event) => this.keys.delete(event.code));
       this.canvas.addEventListener("pointermove", (event) => {
@@ -822,9 +829,31 @@
         if (event.button === 2) this.repelHeld = false;
       });
       this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
-      this.canvas.addEventListener("click", () => {
+      this.canvas.addEventListener("click", (event) => {
         this.audio.start();
-        if (this.state !== State.PLAYING) this.state = State.PLAYING;
+        if (this.state === State.MENU) {
+          const bounds = this.canvas.getBoundingClientRect();
+          const clickY = ((event.clientY - bounds.top) / bounds.height) * HEIGHT;
+          if (clickY > HEIGHT * 0.58) {
+            this.state = State.LEVEL_SELECT;
+          } else {
+            this.state = State.PLAYING;
+          }
+        } else if (this.state === State.LEVEL_SELECT) {
+          const bounds = this.canvas.getBoundingClientRect();
+          const x = ((event.clientX - bounds.left) / bounds.width) * WIDTH;
+          const y = ((event.clientY - bounds.top) / bounds.height) * HEIGHT;
+          if (x < 120 || x >= 120 + 5 * 144 || y < 155 || y >= 155 + 2 * 135) return;
+          const column = clamp(Math.floor((x - 120) / 144), 0, 4);
+          const row = clamp(Math.floor((y - 155) / 135), 0, 1);
+          const levelIndex = row * 5 + column;
+          if (this.unlockedLevels.has(levelIndex)) {
+            this.loadLevel(levelIndex);
+            this.state = State.PLAYING;
+          }
+        } else if (this.state === State.LEVEL_CLEAR || this.state === State.GAME_OVER) {
+          this.state = State.LEVEL_SELECT;
+        }
       });
     }
 
@@ -867,6 +896,10 @@
       }
       this.levelIndex = index;
       this.waveIndex = 0;
+      this.score = 0;
+      this.combo = 0;
+      this.player.health = 100;
+      this.player.energy = this.player.maxEnergy;
       const level = this.levels[index];
       this.objects = level.objects.map(([type, x, y]) => this.createObject(type, x, y));
       this.hazards = level.hazards.map((hazard) => this.createHazard(hazard));
@@ -1070,6 +1103,8 @@
               this.spawnWave();
             } else {
               this.state = State.LEVEL_CLEAR;
+              this.levelScores[this.levelIndex] = { score: this.score, combo: this.bestCombo };
+              this.unlockedLevels.add(Math.min(this.levels.length - 1, this.levelIndex + 1));
             }
           }
         }
@@ -1516,9 +1551,69 @@
         ctx.fillStyle = "#50e4f2";
         ctx.font = "600 16px Segoe UI, sans-serif";
         ctx.fillText("CLICK TO ENTER THE ARENA", WIDTH / 2, 274);
+        ctx.fillStyle = "#adbdc2";
+        ctx.font = "600 13px Segoe UI, sans-serif";
+        ctx.fillText("CLICK LOWER HALF OR PRESS L FOR LEVEL SELECT", WIDTH / 2, 330);
+      } else if (this.state === State.LEVEL_SELECT) {
+        this.renderLevelSelect(ctx);
+      } else if (this.state === State.LEVEL_CLEAR) {
+        ctx.fillStyle = "rgba(4, 9, 14, .82)";
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#8ff9ed";
+        ctx.font = "900 42px Segoe UI, sans-serif";
+        ctx.fillText("LEVEL COMPLETE", WIDTH / 2, 220);
+        ctx.fillStyle = "#eff8f8";
+        ctx.font = "700 18px Segoe UI, sans-serif";
+        ctx.fillText(`SCORE ${this.score}  |  BEST COMBO ${this.bestCombo}`, WIDTH / 2, 270);
+        ctx.fillStyle = "#50e4f2";
+        ctx.font = "600 14px Segoe UI, sans-serif";
+        ctx.fillText("CLICK TO CONTINUE", WIDTH / 2, 320);
+      } else if (this.state === State.GAME_OVER) {
+        ctx.fillStyle = "rgba(4, 9, 14, .86)";
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ff806e";
+        ctx.font = "900 46px Segoe UI, sans-serif";
+        ctx.fillText("SYSTEM FAILURE", WIDTH / 2, 225);
+        ctx.fillStyle = "#e5f3f5";
+        ctx.font = "600 16px Segoe UI, sans-serif";
+        ctx.fillText("CLICK TO RETRY OR PRESS L TO SELECT A LEVEL", WIDTH / 2, 280);
       }
     }
 
+    renderLevelSelect(ctx) {
+      ctx.fillStyle = "rgba(5, 10, 15, .95)";
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#eaf7fa";
+      ctx.font = "900 34px Segoe UI, sans-serif";
+      ctx.fillText("SELECT OPERATION", WIDTH / 2, 88);
+      for (let index = 0; index < this.levels.length; index += 1) {
+        const column = index % 5;
+        const row = Math.floor(index / 5);
+        const x = 120 + column * 144;
+        const y = 155 + row * 135;
+        const unlocked = this.unlockedLevels.has(index);
+        ctx.fillStyle = unlocked ? "#152a33" : "#10171b";
+        ctx.strokeStyle = unlocked ? "#4cbcc5" : "#39454a";
+        ctx.lineWidth = 2;
+        ctx.fillRect(x, y, 128, 104);
+        ctx.strokeRect(x, y, 128, 104);
+        ctx.fillStyle = unlocked ? "#bceef0" : "#708087";
+        ctx.font = "800 14px Segoe UI, sans-serif";
+        ctx.fillText(`LEVEL ${index + 1}`, x + 64, y + 26);
+        ctx.font = "600 10px Segoe UI, sans-serif";
+        const name = this.levels[index].name;
+        ctx.fillText(name.length > 19 ? `${name.slice(0, 17)}...` : name, x + 64, y + 49);
+        const record = this.levelScores[index];
+        ctx.fillStyle = unlocked ? "#f5c769" : "#879095";
+        ctx.fillText(record ? `SCORE ${record.score}  /  x${record.combo}` : unlocked ? "READY" : "LOCKED", x + 64, y + 76);
+      }
+      ctx.fillStyle = "#92adb4";
+      ctx.font = "600 13px Segoe UI, sans-serif";
+      ctx.fillText("CLICK AN UNLOCKED OPERATION  |  ESC TO RETURN", WIDTH / 2, 460);
+    }
     renderTethers(ctx) {
       const active = this.objects.concat(this.enemies).filter((object) => object.magnetized);
       if (active.length === 0) return;
