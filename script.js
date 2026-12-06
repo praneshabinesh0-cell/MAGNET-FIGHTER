@@ -10,6 +10,64 @@
     GAME_OVER: "GAME_OVER"
   });
 
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+  class Player {
+    constructor() {
+      this.x = WIDTH / 2;
+      this.y = HEIGHT / 2;
+      this.vx = 0;
+      this.vy = 0;
+      this.radius = 18;
+      this.speed = 235;
+      this.aim = 0;
+    }
+
+    update(dt, keys, mouse) {
+      let ax = 0;
+      let ay = 0;
+      if (keys.has("KeyA") || keys.has("ArrowLeft")) ax -= 1;
+      if (keys.has("KeyD") || keys.has("ArrowRight")) ax += 1;
+      if (keys.has("KeyW") || keys.has("ArrowUp")) ay -= 1;
+      if (keys.has("KeyS") || keys.has("ArrowDown")) ay += 1;
+      const inputLength = Math.hypot(ax, ay) || 1;
+      ax /= inputLength;
+      ay /= inputLength;
+      this.vx += ax * this.speed * dt;
+      this.vy += ay * this.speed * dt;
+      const damping = Math.pow(0.0007, dt);
+      this.vx *= damping;
+      this.vy *= damping;
+      const maxSpeed = this.speed;
+      const speed = Math.hypot(this.vx, this.vy);
+      if (speed > maxSpeed) {
+        this.vx = (this.vx / speed) * maxSpeed;
+        this.vy = (this.vy / speed) * maxSpeed;
+      }
+      this.x = clamp(this.x + this.vx * dt, this.radius + 12, WIDTH - this.radius - 12);
+      this.y = clamp(this.y + this.vy * dt, this.radius + 12, HEIGHT - this.radius - 12);
+      this.aim = Math.atan2(mouse.y - this.y, mouse.x - this.x);
+    }
+
+    render(ctx) {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this.aim);
+      ctx.fillStyle = "#183640";
+      ctx.strokeStyle = "#7debf3";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#d5faff";
+      ctx.fillRect(7, -5, 19, 10);
+      ctx.fillStyle = "#28d4e5";
+      ctx.fillRect(18, -4, 8, 8);
+      ctx.restore();
+    }
+  }
+
   class Game {
     constructor(canvas) {
       this.canvas = canvas;
@@ -17,7 +75,20 @@
       this.state = State.MENU;
       this.time = 0;
       this.lastFrame = 0;
+      this.keys = new Set();
+      this.mouse = { x: WIDTH / 2 + 100, y: HEIGHT / 2 };
+      this.player = new Player();
       this.frame = this.frame.bind(this);
+      window.addEventListener("keydown", (event) => {
+        this.keys.add(event.code);
+        if (event.code.startsWith("Arrow")) event.preventDefault();
+      });
+      window.addEventListener("keyup", (event) => this.keys.delete(event.code));
+      this.canvas.addEventListener("pointermove", (event) => {
+        const bounds = this.canvas.getBoundingClientRect();
+        this.mouse.x = ((event.clientX - bounds.left) / bounds.width) * WIDTH;
+        this.mouse.y = ((event.clientY - bounds.top) / bounds.height) * HEIGHT;
+      });
       this.canvas.addEventListener("click", () => {
         if (this.state !== State.PLAYING) this.state = State.PLAYING;
       });
@@ -34,7 +105,9 @@
     }
 
     update(dt) {
-      if (this.state === State.PLAYING) this.time += dt;
+      if (this.state !== State.PLAYING) return;
+      this.time += dt;
+      this.player.update(dt, this.keys, this.mouse);
     }
 
     render() {
@@ -59,6 +132,7 @@
       ctx.lineWidth = 8;
       ctx.strokeRect(4, 4, WIDTH - 8, HEIGHT - 8);
 
+      this.player.render(ctx);
       if (this.state === State.MENU) {
         ctx.textAlign = "center";
         ctx.fillStyle = "#eaf7fa";
