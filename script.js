@@ -432,6 +432,7 @@
       this.polarity = "pull";
       this.polarityTimer = 4;
       this.generators = [];
+      this.polarityChanged = false;
     }
 
     think(player, dt, fire, objects) {
@@ -439,6 +440,7 @@
       if (this.polarityTimer <= 0) {
         this.polarity = this.polarity === "pull" ? "repel" : "pull";
         this.polarityTimer = 4;
+        this.polarityChanged = true;
       }
       const dx = this.x - player.x;
       const dy = this.y - player.y;
@@ -772,6 +774,7 @@
       this.trainCars = [];
       this.explosions = [];
       this.empFields = [];
+      this.bossShockwaves = [];
       this.sparks = [];
       this.hitStop = 0;
       this.shakeAmount = 0;
@@ -911,6 +914,10 @@
         field.life -= dt;
         return field.life > 0;
       });
+      this.bossShockwaves = this.bossShockwaves.filter((wave) => {
+        wave.life -= dt;
+        return wave.life > 0;
+      });
       this.update(this.hitStop > 0 ? 0 : dt);
       this.render();
       requestAnimationFrame(this.frame);
@@ -946,7 +953,13 @@
       for (const object of this.objects) {
         object.magnetized = false;
         if (object.attached && object.owner && this.pullHeld && this.player.energy > 0 && !this.isJammed() && this.isInMagneticCone(object)) {
-          if (object.owner.type === "colossus") object.owner.platesRemaining = Math.max(0, object.owner.platesRemaining - 1);
+          if (object.owner.type === "colossus") {
+            object.owner.platesRemaining = Math.max(0, object.owner.platesRemaining - 1);
+            if (object.owner.platesRemaining === 0 && !object.owner.coreTransitioned) {
+              object.owner.coreTransitioned = true;
+              this.triggerBossShockwave(object.owner.x, object.owner.y, "#ffc66b");
+            }
+          }
           else object.owner.shield = null;
           object.attached = false;
           object.owner = null;
@@ -1012,7 +1025,13 @@
             this.orbiting.push(enemy);
           }
         } else {
-          if (enemy.think) enemy.think(this.player, dt, (projectile) => this.projectiles.push(projectile), this.objects);
+          if (enemy.think) {
+            enemy.think(this.player, dt, (projectile) => this.projectiles.push(projectile), this.objects);
+            if (enemy.polarityChanged) {
+              this.triggerBossShockwave(enemy.x, enemy.y, "#ff6d9a");
+              enemy.polarityChanged = false;
+            }
+          }
           else enemy.chase(this.player, dt);
         }
         enemy.updateEnemy(dt);
@@ -1165,6 +1184,10 @@
       battery.removed = true;
       this.empFields.push({ x: battery.x, y: battery.y, radius, life: 3, maxLife: 3 });
       this.awardCombo(150);
+    }
+
+    triggerBossShockwave(x, y, color) {
+      this.bossShockwaves.push({ x, y, color, life: 0.65, maxLife: 0.65, radius: 190 });
     }
 
     recharge(amount) {
@@ -1397,6 +1420,14 @@
         ctx.arc(fieldEffect.x, fieldEffect.y, fieldEffect.radius, 0, Math.PI * 2);
         ctx.stroke();
       }
+      for (const wave of this.bossShockwaves) {
+        const progress = 1 - wave.life / wave.maxLife;
+        ctx.strokeStyle = `${wave.color}bb`;
+        ctx.lineWidth = 6 * (1 - progress);
+        ctx.beginPath();
+        ctx.arc(wave.x, wave.y, progress * wave.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       this.player.render(ctx);
       if (this.meleeFlash > 0) {
         ctx.strokeStyle = `rgba(255, 231, 154, ${this.meleeFlash / 0.18})`;
@@ -1440,6 +1471,27 @@
       ctx.font = "700 12px Segoe UI, sans-serif";
       const currentLevel = this.levels[this.levelIndex];
       ctx.fillText(`${currentLevel.name.toUpperCase()}  |  WAVE ${this.waveIndex + 1}/${currentLevel.waves.length}`, WIDTH / 2, 32);
+      const boss = this.enemies.find((enemy) => enemy.type === "colossus" || enemy.type === "sovereign");
+      if (boss) {
+        const bossX = WIDTH / 2 - 180;
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffb5a0";
+        ctx.font = "800 11px Segoe UI, sans-serif";
+        ctx.fillText(boss.name.toUpperCase(), WIDTH / 2, 60);
+        ctx.fillStyle = "#281b23";
+        ctx.fillRect(bossX, 68, 360, 10);
+        ctx.fillStyle = boss.type === "colossus" && boss.platesRemaining > 0 ? "#e4a962" : "#f05e71";
+        ctx.fillRect(bossX, 68, 360 * (boss.hp / boss.maxHp), 10);
+        ctx.strokeStyle = "#8b5355";
+        ctx.strokeRect(bossX, 68, 360, 10);
+        if (boss.type === "colossus") {
+          ctx.fillStyle = "#e9c994";
+          ctx.fillText(`ARMOR PLATES ${boss.platesRemaining}/4`, WIDTH / 2, 96);
+        } else {
+          ctx.fillStyle = boss.polarity === "pull" ? "#69e9ff" : "#ff799c";
+          ctx.fillText(`POLARITY ${boss.polarity.toUpperCase()} - ${boss.polarityTimer.toFixed(1)}s`, WIDTH / 2, 96);
+        }
+      }
       if (this.waveBannerTimer > 0) {
         ctx.textAlign = "center";
         ctx.fillStyle = `rgba(94, 243, 250, ${Math.min(1, this.waveBannerTimer)})`;
