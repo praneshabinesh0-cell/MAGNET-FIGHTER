@@ -30,7 +30,7 @@
       objects: [["anchor", 240, 270], ["anchor", 720, 270], ["crate", 470, 200]],
       hazards: [["spikes", 350, 500, 260, 18]], trainCars: [[80, 120, 800, 95], [80, 325, 800, 95]] },
     { name: "Stone Quarry Outpost", waves: [["golem", "drone", "drone"], ["golem", "golem"], ["golem", "shield", "drone"]],
-      objects: [["crate", 290, 180], ["crate", 680, 350], ["anchor", 500, 130]],
+      objects: [["crate", 290, 180], ["crate", 680, 350], ["crate", 480, 420], ["anchor", 500, 130]],
       hazards: [["crusher", 440, 270, 80, 28]] },
     { name: "Jammer Relay Tower", waves: [["leech", "shield", "drone"], ["leech", "shield", "shield"], ["leech", "sniper", "drone", "shield"]],
       objects: [["crate", 300, 240], ["barrel", 600, 240], ["battery", 480, 420]],
