@@ -361,7 +361,9 @@
 
     update(dt, now, enemies) {
       this.phase += dt;
-      this.active = this.phase % 3.2 < 0.32;
+      const cycle = this.phase % 3.2;
+      this.active = cycle < 0.32;
+      this.telegraph = cycle > 2.45;
       this.pulse = this.active ? 1 : Math.max(0, this.pulse - dt * 2);
       if (!this.active || now < this.nextShockAt) return;
       const target = enemies.find((enemy) => Math.hypot(enemy.x - this.x, enemy.y - this.y) < this.radius + enemy.radius);
@@ -381,6 +383,12 @@
       ctx.strokeRect(-18, -28, 36, 56);
       ctx.fillStyle = this.active ? "#55f4ff" : "#35535e";
       ctx.fillRect(-7, -21, 14, 42);
+      if (this.telegraph) {
+        ctx.strokeStyle = `rgba(111, 240, 255, ${0.3 + Math.sin(this.phase * 12) * 0.2})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius + 8, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       if (this.active) {
         ctx.strokeStyle = "#b7fbff";
         ctx.beginPath();
