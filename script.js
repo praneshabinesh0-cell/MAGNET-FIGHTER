@@ -29,82 +29,6 @@
       this.hitEnemies = new Set();
     }
 
-    resolveEnemyImpacts() {
-      const previousEnemyCount = this.enemies.length;
-      for (const object of this.objects) {
-        if (!object.thrown || Math.hypot(object.vx, object.vy) < 180) continue;
-        if (object.explosive && !object.exploded && this.enemies.some((enemy) =>
-          Math.hypot(enemy.x - object.x, enemy.y - object.y) <= enemy.radius + object.radius)) {
-          this.detonate(object);
-          continue;
-        }
-        for (const enemy of this.enemies) {
-          if (enemy.defeated || object.hitEnemies.has(enemy)) continue;
-          const dx = enemy.x - object.x;
-          const dy = enemy.y - object.y;
-          if (Math.hypot(dx, dy) > enemy.radius + object.radius) continue;
-          const speed = Math.hypot(object.vx, object.vy);
-          const damage = clamp(speed * object.mass / 230, 1, 8);
-          enemy.takeDamage(damage, (object.vx / speed) * speed * 0.6, (object.vy / speed) * speed * 0.6);
-          this.triggerImpact(object.x, object.y, object.vx, object.vy);
-          this.recharge(6);
-          object.hitEnemies.add(enemy);
-        }
-      }
-      this.objects = this.objects.filter((object) => !object.removed);
-      this.enemies = this.enemies.filter((enemy) => !enemy.defeated);
-      if (this.enemies.length < previousEnemyCount) {
-        this.recharge((previousEnemyCount - this.enemies.length) * 14);
-      }
-    }
-
-    recharge(amount) {
-      this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + amount);
-    }
-
-    triggerImpact(x, y, vx, vy) {
-      const speed = Math.hypot(vx, vy) || 1;
-      this.hitStop = Math.max(this.hitStop, 0.045);
-      this.shakeAmount = Math.min(12, 4 + speed / 140);
-      for (let index = 0; index < 9; index += 1) {
-        const angle = Math.atan2(vy, vx) + (Math.random() - 0.5) * 2.4;
-        const speed = 80 + Math.random() * 260;
-        this.sparks.push({
-          x, y,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          life: 0.16 + Math.random() * 0.2
-        });
-      }
-    }
-
-    detonate(barrel) {
-      barrel.exploded = true;
-      barrel.removed = true;
-      const blastRadius = 132;
-      for (const enemy of this.enemies) {
-        const dx = enemy.x - barrel.x;
-        const dy = enemy.y - barrel.y;
-        const distance = Math.hypot(dx, dy);
-        if (distance > blastRadius) continue;
-        const falloff = 1 - distance / blastRadius;
-        const strength = distance || 1;
-        enemy.takeDamage(2 + falloff * 5, (dx / strength) * 280 * falloff, (dy / strength) * 280 * falloff);
-      }
-      for (const object of this.objects) {
-        if (object === barrel || object.held) continue;
-        const dx = object.x - barrel.x;
-        const dy = object.y - barrel.y;
-        const distance = Math.hypot(dx, dy);
-        if (distance >= blastRadius) continue;
-        const strength = distance || 1;
-        const impulse = 240 * (1 - distance / blastRadius);
-        object.vx += (dx / strength) * impulse;
-        object.vy += (dy / strength) * impulse;
-      }
-      this.explosions.push({ x: barrel.x, y: barrel.y, life: 0.42, maxLife: 0.42, radius: blastRadius });
-    }
-
     update(dt) {
       this.x += this.vx * dt;
       this.y += this.vy * dt;
@@ -227,6 +151,44 @@
       const distance = Math.hypot(dx, dy) || 1;
       this.vx += (dx / distance) * 55 * dt;
       this.vy += (dy / distance) * 55 * dt;
+    }
+  }
+
+  class StoneGolem extends Enemy {
+    constructor(x, y) {
+      super(x, y, { name: "Stone Golem", hp: 9, mass: 3.2, radius: 25, magneticMass: 0, color: "#777d73", knockbackResistance: 0.82 });
+      this.type = "golem";
+      this.armor = 3;
+    }
+
+    chase(player, dt) {
+      if (this.stun > 0) return;
+      const dx = player.x - this.x;
+      const dy = player.y - this.y;
+      const distance = Math.hypot(dx, dy) || 1;
+      this.vx += (dx / distance) * 28 * dt;
+      this.vy += (dy / distance) * 28 * dt;
+    }
+
+    render(ctx) {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.fillStyle = this.flash > 0 ? "#fff2cf" : this.color;
+      ctx.strokeStyle = this.armor > 0 ? "#c8aa79" : "#f08c76";
+      ctx.lineWidth = this.armor > 0 ? 4 : 2;
+      ctx.beginPath();
+      for (let point = 0; point < 7; point += 1) {
+        const angle = point / 7 * Math.PI * 2;
+        const radius = this.radius * (point % 2 ? 0.82 : 1);
+        const x = Math.cos(angle) * radius;
+        const y = Math.sin(angle) * radius;
+        if (point === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -398,7 +360,12 @@
         new PhysicsObject(650, 200, { color: "#7f6951" }),
         new PhysicsObject(390, 385, { magneticMass: 2, mass: 3, radius: 22, color: "#697d85", name: "anchor" })
       ];
-      this.enemies = [new ScrapDrone(780, 130), new ScrapDrone(745, 400), new RiotShieldBot(790, 280)];
+      this.enemies = [
+        new ScrapDrone(780, 130),
+        new ScrapDrone(745, 400),
+        new RiotShieldBot(790, 280),
+        new StoneGolem(795, 435)
+      ];
       for (const enemy of this.enemies) {
         if (enemy.shield) this.objects.push(enemy.shield);
       }
@@ -575,6 +542,87 @@
       for (const hazard of this.hazards) hazard.update(dt, this.time, this.enemies);
       this.resolveEnemyImpacts();
       this.resolveObjectCollisions();
+    }
+
+    resolveEnemyImpacts() {
+      const previousEnemyCount = this.enemies.length;
+      for (const object of this.objects) {
+        if (!object.thrown || Math.hypot(object.vx, object.vy) < 180) continue;
+        if (object.explosive && !object.exploded && this.enemies.some((enemy) =>
+          Math.hypot(enemy.x - object.x, enemy.y - object.y) <= enemy.radius + object.radius)) {
+          this.detonate(object);
+          continue;
+        }
+        for (const enemy of this.enemies) {
+          if (enemy.defeated || object.hitEnemies.has(enemy)) continue;
+          const dx = enemy.x - object.x;
+          const dy = enemy.y - object.y;
+          if (Math.hypot(dx, dy) > enemy.radius + object.radius) continue;
+          const speed = Math.hypot(object.vx, object.vy);
+          const damage = clamp(speed * object.mass / 230, 1, 8);
+          if (enemy.type === "golem" && enemy.armor > 0) {
+            enemy.armor = Math.max(0, enemy.armor - damage);
+            enemy.flash = 0.14;
+          } else {
+            enemy.takeDamage(damage, object.vx * 0.6, object.vy * 0.6);
+          }
+          this.triggerImpact(object.x, object.y, object.vx, object.vy);
+          this.recharge(6);
+          object.hitEnemies.add(enemy);
+        }
+      }
+      this.objects = this.objects.filter((object) => !object.removed);
+      this.enemies = this.enemies.filter((enemy) => !enemy.defeated);
+      if (this.enemies.length < previousEnemyCount) {
+        this.recharge((previousEnemyCount - this.enemies.length) * 14);
+      }
+    }
+
+    recharge(amount) {
+      this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + amount);
+    }
+
+    triggerImpact(x, y, vx, vy) {
+      const impactSpeed = Math.hypot(vx, vy) || 1;
+      this.hitStop = Math.max(this.hitStop, 0.045);
+      this.shakeAmount = Math.min(12, 4 + impactSpeed / 140);
+      for (let index = 0; index < 9; index += 1) {
+        const angle = Math.atan2(vy, vx) + (Math.random() - 0.5) * 2.4;
+        const sparkSpeed = 80 + Math.random() * 260;
+        this.sparks.push({
+          x, y,
+          vx: Math.cos(angle) * sparkSpeed,
+          vy: Math.sin(angle) * sparkSpeed,
+          life: 0.16 + Math.random() * 0.2
+        });
+      }
+    }
+
+    detonate(barrel) {
+      barrel.exploded = true;
+      barrel.removed = true;
+      const blastRadius = 132;
+      for (const enemy of this.enemies) {
+        const dx = enemy.x - barrel.x;
+        const dy = enemy.y - barrel.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > blastRadius) continue;
+        const falloff = 1 - distance / blastRadius;
+        const strength = distance || 1;
+        enemy.takeDamage(2 + falloff * 5, (dx / strength) * 280 * falloff, (dy / strength) * 280 * falloff);
+      }
+      for (const object of this.objects) {
+        if (object === barrel || object.held) continue;
+        const dx = object.x - barrel.x;
+        const dy = object.y - barrel.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance >= blastRadius) continue;
+        const strength = distance || 1;
+        const impulse = 240 * (1 - distance / blastRadius);
+        object.vx += (dx / strength) * impulse;
+        object.vy += (dy / strength) * impulse;
+      }
+      this.explosions.push({ x: barrel.x, y: barrel.y, life: 0.42, maxLife: 0.42, radius: blastRadius });
     }
 
     resolveObjectCollisions() {
