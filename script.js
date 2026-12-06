@@ -789,6 +789,8 @@
       this.bestCombo = 0;
       this.unlockedLevels = new Set([0]);
       this.levelScores = {};
+      this.upgradeSelection = { wide: false, orbit: false, recharge: false, blast: false };
+      this.loadProgress();
       this.loadLevel(0);
       this.frame = this.frame.bind(this);
       window.addEventListener("keydown", (event) => {
@@ -857,6 +859,40 @@
       });
     }
 
+    loadProgress() {
+      if (!window.localStorage) return;
+      const raw = window.localStorage.getItem("magnet-fighter-progress");
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!saved || !Array.isArray(saved.unlockedLevels) || !saved.levelScores ||
+          typeof saved.levelScores !== "object" || Array.isArray(saved.levelScores) ||
+          !saved.upgradeSelection || typeof saved.upgradeSelection !== "object") {
+        throw new Error("Saved Magnet Fighter progress has an invalid format.");
+      }
+      this.unlockedLevels = new Set([0, ...saved.unlockedLevels.filter((index) =>
+        Number.isInteger(index) && index >= 0 && index < this.levels.length)]);
+      this.levelScores = saved.levelScores;
+      this.upgradeSelection = {
+        wide: saved.upgradeSelection.wide === true,
+        orbit: saved.upgradeSelection.orbit === true,
+        recharge: saved.upgradeSelection.recharge === true,
+        blast: saved.upgradeSelection.blast === true
+      };
+      this.pullRange = this.upgradeSelection.wide ? 250 : 220;
+      this.orbitCapacity = this.upgradeSelection.orbit ? 5 : 3;
+      this.rechargeRate = this.upgradeSelection.recharge ? 15 : 10;
+      this.explosiveRepel = this.upgradeSelection.blast;
+    }
+
+    saveProgress() {
+      if (!window.localStorage) return;
+      window.localStorage.setItem("magnet-fighter-progress", JSON.stringify({
+        unlockedLevels: Array.from(this.unlockedLevels),
+        levelScores: this.levelScores,
+        upgradeSelection: this.upgradeSelection
+      }));
+    }
+
     createEnemy(type, x, y) {
       if (type === "drone") return new ScrapDrone(x, y);
       if (type === "shield") return new RiotShieldBot(x, y);
@@ -898,6 +934,7 @@
       this.waveIndex = 0;
       this.score = 0;
       this.combo = 0;
+      this.bestCombo = 0;
       this.player.health = 100;
       this.player.energy = this.player.maxEnergy;
       const level = this.levels[index];
@@ -1103,8 +1140,13 @@
               this.spawnWave();
             } else {
               this.state = State.LEVEL_CLEAR;
-              this.levelScores[this.levelIndex] = { score: this.score, combo: this.bestCombo };
+              const previousRecord = this.levelScores[this.levelIndex] || { score: 0, combo: 0 };
+              this.levelScores[this.levelIndex] = {
+                score: Math.max(previousRecord.score || 0, this.score),
+                combo: Math.max(previousRecord.combo || 0, this.bestCombo)
+              };
               this.unlockedLevels.add(Math.min(this.levels.length - 1, this.levelIndex + 1));
+              this.saveProgress();
             }
           }
         }
@@ -1195,11 +1237,24 @@
     }
 
     applyUpgrade(pickup) {
-      if (pickup.type === "wide") this.pullRange += 30;
-      if (pickup.type === "orbit") this.orbitCapacity += 2;
-      if (pickup.type === "recharge") this.rechargeRate += 5;
-      if (pickup.type === "blast") this.explosiveRepel = true;
+      if (pickup.type === "wide") {
+        this.pullRange = 250;
+        this.upgradeSelection.wide = true;
+      }
+      if (pickup.type === "orbit") {
+        this.orbitCapacity = 5;
+        this.upgradeSelection.orbit = true;
+      }
+      if (pickup.type === "recharge") {
+        this.rechargeRate = 15;
+        this.upgradeSelection.recharge = true;
+      }
+      if (pickup.type === "blast") {
+        this.explosiveRepel = true;
+        this.upgradeSelection.blast = true;
+      }
       this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + 25);
+      this.saveProgress();
     }
 
     awardCombo(points) {
