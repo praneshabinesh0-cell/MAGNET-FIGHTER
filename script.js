@@ -1011,6 +1011,25 @@
       this.player.health = 100;
       this.player.energy = this.player.maxEnergy;
       this.launchSpeed = 690 + index * 12;
+      this.player.x = WIDTH / 2;
+      this.player.y = HEIGHT / 2;
+      this.player.vx = 0;
+      this.player.vy = 0;
+      this.orbiting = [];
+      this.pullHeld = false;
+      this.repelHeld = false;
+      this.pickups = [];
+      this.explosions = [];
+      this.empFields = [];
+      this.bossShockwaves = [];
+      this.sparks = [];
+      this.popups = [];
+      this.hitStop = 0;
+      this.shakeAmount = 0;
+      this.meleeCooldown = 0;
+      this.meleeFlash = 0;
+      this.pulseCooldown = 0;
+      this.pulseFlash = 0;
       const level = this.levels[index];
       this.objects = level.objects.map(([type, x, y]) => this.createObject(type, x, y));
       this.hazards = level.hazards.map((hazard) => this.createHazard(hazard));
@@ -1161,7 +1180,7 @@
         object.x = hitX;
         object.y = hitY;
       }
-      for (const enemy of nearbyEnemies) {
+      for (const enemy of this.enemies) {
         enemy.magnetized = false;
         if (enemy.held) continue;
         if (this.pullHeld && this.player.energy > 0 && !this.isJammed() && enemy.magneticMass === 1 && this.isInMagneticCone(enemy)) {
@@ -1286,10 +1305,10 @@
           generator.takeDamage(damage);
           object.hitEnemies.add(generator);
           this.triggerImpact(object.x, object.y, object.vx, object.vy);
-          this.popups.push({ x: enemy.x, y: enemy.y - enemy.radius, text: `-${Math.ceil(damage)}`, life: 0.8, maxLife: 0.8 });
+          this.popups.push({ x: generator.x, y: generator.y - generator.radius, text: `-${Math.ceil(damage)}`, life: 0.8, maxLife: 0.8 });
           continue;
         }
-        for (const enemy of this.enemies) {
+        for (const enemy of nearbyEnemies) {
           if (enemy.defeated || object.hitEnemies.has(enemy)) continue;
           const dx = enemy.x - object.x;
           const dy = enemy.y - object.y;
@@ -1305,6 +1324,7 @@
             enemy.takeDamage(damage, object.vx * 0.6, object.vy * 0.6);
           }
           this.triggerImpact(object.x, object.y, object.vx, object.vy);
+          this.popups.push({ x: enemy.x, y: enemy.y - enemy.radius, text: `-${Math.ceil(damage)}`, life: 0.8, maxLife: 0.8 });
           this.recharge(6);
           this.awardCombo(100);
           this.successfulHits += 1;
@@ -1313,6 +1333,16 @@
       }
       this.objects = this.objects.filter((object) => !object.removed);
       const defeatedEnemies = this.enemies.filter((enemy) => enemy.defeated);
+      for (const enemy of defeatedEnemies) {
+        if (enemy.shield) {
+          enemy.shield.attached = false;
+          enemy.shield.owner = null;
+        }
+        for (const plate of enemy.plates || []) {
+          plate.attached = false;
+          plate.owner = null;
+        }
+      }
       this.enemies = this.enemies.filter((enemy) => !enemy.defeated);
       if (this.enemies.length < previousEnemyCount) {
         const defeated = previousEnemyCount - this.enemies.length;
@@ -1508,6 +1538,13 @@
       if (this.meleeCooldown > 0) return;
       this.meleeCooldown = 0.55;
       this.meleeFlash = 0.18;
+      for (const enemy of this.enemies) {
+        const dx = enemy.x - this.player.x;
+        const dy = enemy.y - this.player.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > 92) continue;
+        enemy.takeDamage(2, (dx / (distance || 1)) * 260, (dy / (distance || 1)) * 260);
+      }
       for (const object of this.objects) {
         const dx = object.x - this.player.x;
         const dy = object.y - this.player.y;
@@ -1725,7 +1762,7 @@
           ctx.fillText(`POLARITY ${boss.polarity.toUpperCase()} - ${boss.polarityTimer.toFixed(1)}s`, WIDTH / 2, 96);
         }
       }
-      if (this.waveBannerTimer > 0) {
+      if (this.state === State.PLAYING && this.waveBannerTimer > 0) {
         ctx.textAlign = "center";
         ctx.fillStyle = `rgba(94, 243, 250, ${Math.min(1, this.waveBannerTimer)})`;
         ctx.font = "900 24px Segoe UI, sans-serif";
