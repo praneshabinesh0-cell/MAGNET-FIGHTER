@@ -32,6 +32,11 @@
     resolveEnemyImpacts() {
       for (const object of this.objects) {
         if (!object.thrown || Math.hypot(object.vx, object.vy) < 180) continue;
+        if (object.explosive && !object.exploded && this.enemies.some((enemy) =>
+          Math.hypot(enemy.x - object.x, enemy.y - object.y) <= enemy.radius + object.radius)) {
+          this.detonate(object);
+          continue;
+        }
         for (const enemy of this.enemies) {
           if (enemy.defeated || object.hitEnemies.has(enemy)) continue;
           const dx = enemy.x - object.x;
@@ -43,7 +48,35 @@
           object.hitEnemies.add(enemy);
         }
       }
+      this.objects = this.objects.filter((object) => !object.removed);
       this.enemies = this.enemies.filter((enemy) => !enemy.defeated);
+    }
+
+    detonate(barrel) {
+      barrel.exploded = true;
+      barrel.removed = true;
+      const blastRadius = 132;
+      for (const enemy of this.enemies) {
+        const dx = enemy.x - barrel.x;
+        const dy = enemy.y - barrel.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > blastRadius) continue;
+        const falloff = 1 - distance / blastRadius;
+        const strength = distance || 1;
+        enemy.takeDamage(2 + falloff * 5, (dx / strength) * 280 * falloff, (dy / strength) * 280 * falloff);
+      }
+      for (const object of this.objects) {
+        if (object === barrel || object.held) continue;
+        const dx = object.x - barrel.x;
+        const dy = object.y - barrel.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance >= blastRadius) continue;
+        const strength = distance || 1;
+        const impulse = 240 * (1 - distance / blastRadius);
+        object.vx += (dx / strength) * impulse;
+        object.vy += (dy / strength) * impulse;
+      }
+      this.explosions.push({ x: barrel.x, y: barrel.y, life: 0.42, maxLife: 0.42, radius: blastRadius });
     }
 
     update(dt) {
@@ -71,6 +104,19 @@
       ctx.lineTo(0, this.radius - 5);
       ctx.stroke();
       ctx.restore();
+    }
+  }
+
+  class ExplosiveBarrel extends PhysicsObject {
+    constructor(x, y) {
+      super(x, y, { name: "explosive barrel", mass: 1.2, radius: 17, magneticMass: 1, color: "#b84d3e" });
+      this.explosive = true;
+    }
+
+    render(ctx) {
+      super.render(ctx);
+      ctx.fillStyle = "#ffca62";
+      ctx.fillRect(this.x - 4, this.y - this.radius + 3, 8, 5);
     }
   }
 
@@ -329,6 +375,8 @@
         new CrusherTrap(438, 246, 84, 26, "crusher"),
         new CrusherTrap(310, 477, 190, 18, "spikes")
       ];
+      this.objects.push(new ExplosiveBarrel(260, 330), new ExplosiveBarrel(680, 325));
+      this.explosions = [];
       this.meleeCooldown = 0;
       this.meleeFlash = 0;
       this.objects = [
@@ -376,6 +424,10 @@
       const dt = Math.min(Math.max(elapsed, 0), 1 / 30);
       this.lastFrame = timestamp;
       this.time += dt;
+      this.explosions = this.explosions.filter((effect) => {
+        effect.life -= dt;
+        return effect.life > 0;
+      });
       this.update(dt);
       this.render();
       requestAnimationFrame(this.frame);
@@ -604,6 +656,14 @@
       for (const object of this.objects) object.render(ctx);
       for (const enemy of this.enemies) enemy.render(ctx);
       for (const hazard of this.hazards) hazard.render(ctx);
+      for (const effect of this.explosions) {
+        const progress = 1 - effect.life / effect.maxLife;
+        ctx.strokeStyle = `rgba(255, 164, 77, ${effect.life / effect.maxLife})`;
+        ctx.lineWidth = 5 * (1 - progress);
+        ctx.beginPath();
+        ctx.arc(effect.x, effect.y, 16 + progress * effect.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       this.player.render(ctx);
       if (this.meleeFlash > 0) {
         ctx.strokeStyle = `rgba(255, 231, 154, ${this.meleeFlash / 0.18})`;
