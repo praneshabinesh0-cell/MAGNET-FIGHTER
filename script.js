@@ -158,6 +158,53 @@
     }
   }
 
+  class TeslaCoil {
+    constructor(x, y) {
+      this.x = x;
+      this.y = y;
+      this.radius = 34;
+      this.phase = Math.random() * Math.PI * 2;
+      this.active = false;
+      this.pulse = 0;
+      this.nextShockAt = 0;
+      this.kind = "tesla";
+    }
+
+    update(dt, now, enemies) {
+      this.phase += dt;
+      this.active = this.phase % 3.2 < 0.32;
+      this.pulse = this.active ? 1 : Math.max(0, this.pulse - dt * 2);
+      if (!this.active || now < this.nextShockAt) return;
+      const target = enemies.find((enemy) => Math.hypot(enemy.x - this.x, enemy.y - this.y) < this.radius + enemy.radius);
+      if (!target) return;
+      target.takeDamage(2, (target.x - this.x) * 2, (target.y - this.y) * 2);
+      target.stun = Math.max(target.stun, 0.8);
+      this.nextShockAt = now + 0.9;
+    }
+
+    render(ctx) {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.fillStyle = "#263941";
+      ctx.strokeStyle = this.active ? "#9efbff" : "#54707a";
+      ctx.lineWidth = this.active ? 3 : 2;
+      ctx.fillRect(-18, -28, 36, 56);
+      ctx.strokeRect(-18, -28, 36, 56);
+      ctx.fillStyle = this.active ? "#55f4ff" : "#35535e";
+      ctx.fillRect(-7, -21, 14, 42);
+      if (this.active) {
+        ctx.strokeStyle = "#b7fbff";
+        ctx.beginPath();
+        ctx.moveTo(-this.radius, 0);
+        ctx.lineTo(-8, -8);
+        ctx.lineTo(7, 7);
+        ctx.lineTo(this.radius, -2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   class Player {
     constructor() {
       this.x = WIDTH / 2;
@@ -231,6 +278,7 @@
       for (const enemy of this.enemies) {
         if (enemy.shield) this.objects.push(enemy.shield);
       }
+      this.hazards = [new TeslaCoil(190, 130), new TeslaCoil(770, 425)];
       this.meleeCooldown = 0;
       this.meleeFlash = 0;
       this.objects = [
@@ -377,6 +425,7 @@
         enemy.x = clamp(enemy.x, enemy.radius + 6, WIDTH - enemy.radius - 6);
         enemy.y = clamp(enemy.y, enemy.radius + 6, HEIGHT - enemy.radius - 6);
       }
+      for (const hazard of this.hazards) hazard.update(dt, this.time, this.enemies);
       this.resolveEnemyImpacts();
       this.resolveObjectCollisions();
     }
@@ -504,6 +553,7 @@
       this.renderTethers(ctx);
       for (const object of this.objects) object.render(ctx);
       for (const enemy of this.enemies) enemy.render(ctx);
+      for (const hazard of this.hazards) hazard.render(ctx);
       this.player.render(ctx);
       if (this.meleeFlash > 0) {
         ctx.strokeStyle = `rgba(255, 231, 154, ${this.meleeFlash / 0.18})`;
