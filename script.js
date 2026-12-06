@@ -10,6 +10,39 @@
     GAME_OVER: "GAME_OVER"
   });
 
+  const LEVEL_DATA = [
+    { name: "Scrapyard Foundry", waves: [["drone", "drone", "drone"], ["drone", "drone", "drone", "drone", "shield"], ["drone", "drone", "shield", "shield"]],
+      objects: [["crate", 310, 190], ["crate", 650, 200], ["anchor", 390, 385], ["barrel", 260, 330], ["barrel", 680, 325], ["battery", 500, 140]],
+      hazards: [["tesla", 190, 130], ["tesla", 770, 425], ["crusher", 438, 246, 84, 26], ["spikes", 310, 477, 190, 18]] },
+    { name: "The Smelting Floor", waves: [["drone", "drone", "golem"], ["drone", "shield", "golem"], ["drone", "drone", "shield", "golem"]],
+      objects: [["crate", 250, 150], ["crate", 700, 380], ["anchor", 500, 460], ["barrel", 190, 360]],
+      hazards: [["spikes", 370, 255, 220, 22], ["crusher", 100, 235, 74, 30]] },
+    { name: "Security Checkpoint", waves: [["shield", "drone", "drone"], ["shield", "shield", "drone"], ["shield", "drone", "drone", "drone"]],
+      objects: [["crate", 250, 250], ["barrel", 360, 270], ["barrel", 680, 300]],
+      hazards: [["crusher", 450, 180, 90, 28], ["crusher", 450, 330, 90, 28]] },
+    { name: "High-Voltage Substation", waves: [["drone", "drone", "sniper"], ["shield", "drone", "sniper"], ["drone", "shield", "sniper", "drone"]],
+      objects: [["crate", 280, 210], ["battery", 480, 270], ["anchor", 690, 390]],
+      hazards: [["tesla", 240, 160], ["tesla", 480, 270], ["tesla", 720, 390]] },
+    { name: "Scrap Colossus", waves: [["drone", "drone", "shield"], ["drone", "drone"], ["drone", "shield"]],
+      objects: [["anchor", 280, 250], ["anchor", 680, 250], ["battery", 480, 450]],
+      hazards: [["tesla", 180, 270], ["tesla", 780, 270]] },
+    { name: "Mag-Lev Freight Train", waves: [["sniper", "drone", "drone"], ["sniper", "sniper", "shield"], ["sniper", "golem", "drone"]],
+      objects: [["anchor", 240, 270], ["anchor", 720, 270], ["crate", 470, 200]],
+      hazards: [["spikes", 350, 500, 260, 18]] },
+    { name: "Stone Quarry Outpost", waves: [["golem", "drone", "drone"], ["golem", "golem"], ["golem", "shield", "drone"]],
+      objects: [["crate", 290, 180], ["crate", 680, 350], ["anchor", 500, 130]],
+      hazards: [["crusher", 440, 270, 80, 28]] },
+    { name: "Jammer Relay Tower", waves: [["leech", "shield", "drone"], ["leech", "shield", "shield"], ["leech", "sniper", "drone", "shield"]],
+      objects: [["crate", 300, 240], ["barrel", 600, 240], ["battery", 480, 420]],
+      hazards: [["tesla", 240, 270], ["tesla", 720, 270]] },
+    { name: "Reactor Core Gauntlet", waves: [["sniper", "golem", "drone"], ["sniper", "shield", "golem"], ["sniper", "sniper", "golem", "drone"]],
+      objects: [["anchor", 220, 270], ["barrel", 480, 180], ["battery", 480, 360], ["anchor", 740, 270]],
+      hazards: [["crusher", 430, 250, 100, 32], ["tesla", 210, 140], ["tesla", 750, 400], ["spikes", 350, 500, 260, 18]] },
+    { name: "The Polarity Sovereign", waves: [["drone", "shield", "sniper"], ["golem", "leech", "sniper"], ["shield", "golem", "sniper", "leech"]],
+      objects: [["anchor", 240, 180], ["anchor", 720, 360], ["battery", 480, 270]],
+      hazards: [["tesla", 210, 270], ["tesla", 750, 270], ["crusher", 440, 250, 80, 32]] }
+  ];
+
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
   class PhysicsObject {
@@ -519,30 +552,15 @@
       this.explosiveRepel = false;
       this.pickups = [];
       this.kills = 0;
-      this.objects = [
-        new PhysicsObject(310, 190),
-        new PhysicsObject(650, 200, { color: "#7f6951" }),
-        new PhysicsObject(390, 385, { magneticMass: 2, mass: 3, radius: 22, color: "#697d85", name: "anchor" })
-      ];
-      this.enemies = [
-        new ScrapDrone(780, 130),
-        new ScrapDrone(745, 400),
-        new RiotShieldBot(790, 280),
-        new StoneGolem(795, 435),
-        new RailgunSniper(180, 420),
-        new PolarityLeech(620, 120)
-      ];
+      this.levels = LEVEL_DATA;
+      this.levelIndex = 0;
+      this.waveIndex = 0;
+      this.waveDelay = 0;
+      this.wavePending = false;
+      this.objects = [];
+      this.enemies = [];
       this.projectiles = [];
-      for (const enemy of this.enemies) {
-        if (enemy.shield) this.objects.push(enemy.shield);
-      }
-      this.hazards = [
-        new TeslaCoil(190, 130),
-        new TeslaCoil(770, 425),
-        new CrusherTrap(438, 246, 84, 26, "crusher"),
-        new CrusherTrap(310, 477, 190, 18, "spikes")
-      ];
-      this.objects.push(new ExplosiveBarrel(260, 330), new ExplosiveBarrel(680, 325), new EMPBattery(500, 140));
+      this.hazards = [];
       this.explosions = [];
       this.empFields = [];
       this.sparks = [];
@@ -556,6 +574,7 @@
       this.combo = 0;
       this.comboTimer = 0;
       this.bestCombo = 0;
+      this.loadLevel(0);
       this.frame = this.frame.bind(this);
       window.addEventListener("keydown", (event) => {
         this.keys.add(event.code);
@@ -595,6 +614,59 @@
         this.audio.start();
         if (this.state !== State.PLAYING) this.state = State.PLAYING;
       });
+    }
+
+    createEnemy(type, x, y) {
+      if (type === "drone") return new ScrapDrone(x, y);
+      if (type === "shield") return new RiotShieldBot(x, y);
+      if (type === "golem") return new StoneGolem(x, y);
+      if (type === "sniper") return new RailgunSniper(x, y);
+      if (type === "leech") return new PolarityLeech(x, y);
+      throw new Error(`Unknown enemy type: ${type}`);
+    }
+
+    createObject(type, x, y) {
+      if (type === "crate") return new PhysicsObject(x, y);
+      if (type === "anchor") return new PhysicsObject(x, y, {
+        name: "heavy anchor", magneticMass: 2, mass: 3, radius: 22, color: "#697d85"
+      });
+      if (type === "barrel") return new ExplosiveBarrel(x, y);
+      if (type === "battery") return new EMPBattery(x, y);
+      throw new Error(`Unknown object type: ${type}`);
+    }
+
+    createHazard(config) {
+      const [type, x, y, width, height] = config;
+      if (type === "tesla") return new TeslaCoil(x, y);
+      if (type === "crusher" || type === "spikes") return new CrusherTrap(x, y, width, height, type);
+      throw new Error(`Unknown hazard type: ${type}`);
+    }
+
+    loadLevel(index) {
+      if (!Number.isInteger(index) || index < 0 || index >= this.levels.length) {
+        throw new RangeError(`Level index out of range: ${index}`);
+      }
+      this.levelIndex = index;
+      this.waveIndex = 0;
+      const level = this.levels[index];
+      this.objects = level.objects.map(([type, x, y]) => this.createObject(type, x, y));
+      this.hazards = level.hazards.map((hazard) => this.createHazard(hazard));
+      this.enemies = [];
+      this.projectiles = [];
+      this.spawnWave();
+    }
+
+    spawnWave() {
+      const wave = this.levels[this.levelIndex].waves[this.waveIndex];
+      const spawnPoints = [[780, 110], [790, 420], [180, 110], [180, 420], [480, 90], [480, 440]];
+      for (let index = 0; index < wave.length; index += 1) {
+        const [x, y] = spawnPoints[index % spawnPoints.length];
+        const enemy = this.createEnemy(wave[index], x, y);
+        this.enemies.push(enemy);
+        if (enemy.shield) this.objects.push(enemy.shield);
+      }
+      this.wavePending = false;
+      this.waveDelay = 0;
     }
 
     frame(timestamp) {
@@ -740,6 +812,22 @@
       this.pickups = this.pickups.filter((pickup) => pickup.life > 0);
       this.resolveEnemyImpacts();
       this.resolveObjectCollisions();
+      if (this.enemies.length === 0) {
+        if (!this.wavePending) {
+          this.wavePending = true;
+          this.waveDelay = 0.9;
+        } else {
+          this.waveDelay -= dt;
+          if (this.waveDelay <= 0) {
+            if (this.waveIndex + 1 < this.levels[this.levelIndex].waves.length) {
+              this.waveIndex += 1;
+              this.spawnWave();
+            } else {
+              this.state = State.LEVEL_CLEAR;
+            }
+          }
+        }
+      }
     }
 
     updateProjectiles(dt) {
@@ -1111,6 +1199,11 @@
       ctx.fillRect(24, 40, 170 * energyRatio, 10);
       ctx.strokeStyle = "#55737c";
       ctx.strokeRect(24, 40, 170, 10);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#b9d1d7";
+      ctx.font = "700 12px Segoe UI, sans-serif";
+      const currentLevel = this.levels[this.levelIndex];
+      ctx.fillText(`${currentLevel.name.toUpperCase()}  |  WAVE ${this.waveIndex + 1}/${currentLevel.waves.length}`, WIDTH / 2, 32);
       ctx.textAlign = "right";
       ctx.fillStyle = "#d6e7ea";
       ctx.font = "700 14px Segoe UI, sans-serif";
