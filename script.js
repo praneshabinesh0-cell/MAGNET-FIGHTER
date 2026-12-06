@@ -12,6 +12,50 @@
 
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
+  class PhysicsObject {
+    constructor(x, y, options = {}) {
+      this.x = x;
+      this.y = y;
+      this.vx = 0;
+      this.vy = 0;
+      this.mass = options.mass ?? 1;
+      this.radius = options.radius ?? 15;
+      this.friction = options.friction ?? 0.985;
+      this.magneticMass = options.magneticMass ?? 1;
+      this.color = options.color ?? "#a77843";
+      this.name = options.name ?? "scrap";
+      this.held = false;
+      this.thrown = false;
+    }
+
+    update(dt) {
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      const damping = Math.pow(this.friction, dt * 60);
+      this.vx *= damping;
+      this.vy *= damping;
+    }
+
+    render(ctx) {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(Math.atan2(this.vy, this.vx) * 0.06);
+      ctx.fillStyle = this.color;
+      ctx.strokeStyle = "#e7bb78";
+      ctx.lineWidth = 2;
+      ctx.fillRect(-this.radius, -this.radius, this.radius * 2, this.radius * 2);
+      ctx.strokeRect(-this.radius, -this.radius, this.radius * 2, this.radius * 2);
+      ctx.strokeStyle = "#573e2e";
+      ctx.beginPath();
+      ctx.moveTo(-this.radius + 5, 0);
+      ctx.lineTo(this.radius - 5, 0);
+      ctx.moveTo(0, -this.radius + 5);
+      ctx.lineTo(0, this.radius - 5);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   class Player {
     constructor() {
       this.x = WIDTH / 2;
@@ -80,6 +124,11 @@
       this.player = new Player();
       this.pullHeld = false;
       this.repelHeld = false;
+      this.objects = [
+        new PhysicsObject(310, 190),
+        new PhysicsObject(650, 200, { color: "#7f6951" }),
+        new PhysicsObject(390, 385, { magneticMass: 2, mass: 3, radius: 22, color: "#697d85", name: "anchor" })
+      ];
       this.frame = this.frame.bind(this);
       window.addEventListener("keydown", (event) => {
         this.keys.add(event.code);
@@ -119,6 +168,7 @@
       if (this.state !== State.PLAYING) return;
       this.time += dt;
       this.player.update(dt, this.keys, this.mouse);
+      for (const object of this.objects) object.update(dt);
     }
 
     render() {
@@ -164,6 +214,7 @@
       ctx.stroke();
       ctx.restore();
 
+      for (const object of this.objects) object.render(ctx);
       this.player.render(ctx);
       if (this.state === State.MENU) {
         ctx.textAlign = "center";
