@@ -168,7 +168,30 @@
       if (this.state !== State.PLAYING) return;
       this.time += dt;
       this.player.update(dt, this.keys, this.mouse);
-      for (const object of this.objects) object.update(dt);
+      for (const object of this.objects) {
+        object.magnetized = false;
+        if (this.pullHeld && object.magneticMass === 1 && this.isInMagneticCone(object)) {
+          const anchorX = this.player.x + Math.cos(this.player.aim) * 62;
+          const anchorY = this.player.y + Math.sin(this.player.aim) * 62;
+          const dx = anchorX - object.x;
+          const dy = anchorY - object.y;
+          const distance = Math.hypot(dx, dy) || 1;
+          const force = Math.min(1150, distance * 10) / object.mass;
+          object.vx += (dx / distance) * force * dt;
+          object.vy += (dy / distance) * force * dt;
+          object.magnetized = true;
+        }
+        object.update(dt);
+      }
+    }
+
+    isInMagneticCone(object) {
+      const dx = object.x - this.player.x;
+      const dy = object.y - this.player.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance > 220) return false;
+      const angle = Math.atan2(dy, dx);
+      return Math.abs(Math.atan2(Math.sin(angle - this.player.aim), Math.cos(angle - this.player.aim))) < 0.62;
     }
 
     render() {
