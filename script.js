@@ -137,6 +137,27 @@
     }
   }
 
+  class RiotShieldBot extends Enemy {
+    constructor(x, y) {
+      super(x, y, { name: "Riot Shield Bot", hp: 5, mass: 1.4, radius: 19, magneticMass: 0, color: "#81545f", knockbackResistance: 0.55 });
+      this.type = "shield";
+      this.shield = new PhysicsObject(x - 24, y, {
+        name: "detached shield", magneticMass: 1, mass: 1.3, radius: 12, color: "#667f8c"
+      });
+      this.shield.owner = this;
+      this.shield.attached = true;
+    }
+
+    chase(player, dt) {
+      if (this.stun > 0) return;
+      const dx = player.x - this.x;
+      const dy = player.y - this.y;
+      const distance = Math.hypot(dx, dy) || 1;
+      this.vx += (dx / distance) * 55 * dt;
+      this.vy += (dy / distance) * 55 * dt;
+    }
+  }
+
   class Player {
     constructor() {
       this.x = WIDTH / 2;
@@ -206,7 +227,10 @@
       this.pullHeld = false;
       this.repelHeld = false;
       this.orbiting = [];
-      this.enemies = [new ScrapDrone(780, 130), new ScrapDrone(745, 400)];
+      this.enemies = [new ScrapDrone(780, 130), new ScrapDrone(745, 400), new RiotShieldBot(790, 280)];
+      for (const enemy of this.enemies) {
+        if (enemy.shield) this.objects.push(enemy.shield);
+      }
       this.meleeCooldown = 0;
       this.meleeFlash = 0;
       this.objects = [
@@ -277,6 +301,16 @@
       });
       for (const object of this.objects) {
         object.magnetized = false;
+        if (object.attached && object.owner && this.pullHeld && this.isInMagneticCone(object)) {
+          object.attached = false;
+          object.owner.shield = null;
+        }
+        if (object.attached && object.owner) {
+          const angle = Math.atan2(this.player.y - object.owner.y, this.player.x - object.owner.x);
+          object.x = object.owner.x + Math.cos(angle) * 24;
+          object.y = object.owner.y + Math.sin(angle) * 24;
+          continue;
+        }
         if (object.held) continue;
         if (this.pullHeld && object.magneticMass === 2 && this.isInMagneticCone(object) && !this.grappleTarget) {
           const dx = object.x - this.player.x;
@@ -350,10 +384,10 @@
     resolveObjectCollisions() {
       for (let i = 0; i < this.objects.length; i += 1) {
         const first = this.objects[i];
-        if (first.held) continue;
+        if (first.held || first.attached) continue;
         for (let j = i + 1; j < this.objects.length; j += 1) {
           const second = this.objects[j];
-          if (second.held) continue;
+          if (second.held || second.attached) continue;
           let dx = second.x - first.x;
           let dy = second.y - first.y;
           let distance = Math.hypot(dx, dy);
