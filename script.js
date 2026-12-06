@@ -764,6 +764,33 @@
     zap() { this.tone(760, 0.2, 0.05, "sawtooth"); }
   }
 
+  class SpatialGrid {
+    constructor(cellSize = 96) {
+      this.cellSize = cellSize;
+      this.cells = new Map();
+    }
+
+    insert(entity) {
+      const key = `${Math.floor(entity.x / this.cellSize)},${Math.floor(entity.y / this.cellSize)}`;
+      if (!this.cells.has(key)) this.cells.set(key, []);
+      this.cells.get(key).push(entity);
+    }
+
+    query(entity, range = this.cellSize) {
+      const left = Math.floor((entity.x - range) / this.cellSize);
+      const right = Math.floor((entity.x + range) / this.cellSize);
+      const top = Math.floor((entity.y - range) / this.cellSize);
+      const bottom = Math.floor((entity.y + range) / this.cellSize);
+      const matches = new Set();
+      for (let x = left; x <= right; x += 1) {
+        for (let y = top; y <= bottom; y += 1) {
+          for (const entityAtCell of this.cells.get(`${x},${y}`) || []) matches.add(entityAtCell);
+        }
+      }
+      return matches;
+    }
+  }
+
   class Game {
     constructor(canvas) {
       this.canvas = canvas;
@@ -799,6 +826,7 @@
       this.empFields = [];
       this.bossShockwaves = [];
       this.sparks = [];
+      this.sparkPool = [];
       this.popups = [];
       this.hitStop = 0;
       this.shakeAmount = 0;
@@ -1014,14 +1042,17 @@
       this.lastFrame = timestamp;
       this.hitStop = Math.max(0, this.hitStop - dt);
       this.shakeAmount = Math.max(0, this.shakeAmount - dt * 30);
-      this.sparks = this.sparks.filter((spark) => {
+      const activeSparks = [];
+      for (const spark of this.sparks) {
         spark.life -= dt;
         spark.x += spark.vx * dt;
         spark.y += spark.vy * dt;
         spark.vx *= 0.94;
         spark.vy *= 0.94;
-        return spark.life > 0;
-      });
+        if (spark.life > 0) activeSparks.push(spark);
+        else this.sparkPool.push(spark);
+      }
+      this.sparks = activeSparks;
       this.popups = this.popups.filter((popup) => {
         popup.life -= dt;
         popup.y -= dt * 26;
@@ -1130,7 +1161,7 @@
         object.x = hitX;
         object.y = hitY;
       }
-      for (const enemy of this.enemies) {
+      for (const enemy of nearbyEnemies) {
         enemy.magnetized = false;
         if (enemy.held) continue;
         if (this.pullHeld && this.player.energy > 0 && !this.isJammed() && enemy.magneticMass === 1 && this.isInMagneticCone(enemy)) {
@@ -1237,9 +1268,12 @@
 
     resolveEnemyImpacts() {
       const previousEnemyCount = this.enemies.length;
+      const enemyGrid = new SpatialGrid(96);
+      for (const enemy of this.enemies) enemyGrid.insert(enemy);
       for (const object of this.objects) {
         if (object.isGenerator || !object.thrown || Math.hypot(object.vx, object.vy) < 180) continue;
-        if ((object.explosive || object.explosiveRepel) && !object.exploded && this.enemies.some((enemy) =>
+        const nearbyEnemies = Array.from(enemyGrid.query(object, 150));
+        if ((object.explosive || object.explosiveRepel) && !object.exploded && nearbyEnemies.some((enemy) =>
           Math.hypot(enemy.x - object.x, enemy.y - object.y) <= enemy.radius + object.radius)) {
           this.detonate(object);
           continue;
@@ -1355,12 +1389,14 @@
       for (let index = 0; index < 9; index += 1) {
         const angle = Math.atan2(vy, vx) + (Math.random() - 0.5) * 2.4;
         const sparkSpeed = 80 + Math.random() * 260;
-        this.sparks.push({
+        const spark = this.sparkPool.pop() || {};
+        Object.assign(spark, {
           x, y,
           vx: Math.cos(angle) * sparkSpeed,
           vy: Math.sin(angle) * sparkSpeed,
           life: 0.16 + Math.random() * 0.2
         });
+        this.sparks.push(spark);
       }
     }
 
@@ -1392,12 +1428,20 @@
     }
 
     resolveObjectCollisions() {
+      const grid = new SpatialGrid();
+      const objectIndexes = new Map(this.objects.map((object, index) => [object, index]));
+      for (const object of this.objects) {
+        if (!object.held && !object.attached && !object.removed) grid.insert(object);
+      }
       for (let i = 0; i < this.objects.length; i += 1) {
         const first = this.objects[i];
         if (first.held || first.attached) continue;
-        for (let j = i + 1; j < this.objects.length; j += 1) {
-          const second = this.objects[j];
+        for (const second of grid.query(first)) {
+          const j = objectIndexes.get(second);
+          if (j <= i) continue;
           if (second.held || second.attached) continue;
+          if (Math.abs(second.x - first.x) >= first.radius + second.radius ||
+              Math.abs(second.y - first.y) >= first.radius + second.radius) continue;
           let dx = second.x - first.x;
           let dy = second.y - first.y;
           let distance = Math.hypot(dx, dy);
