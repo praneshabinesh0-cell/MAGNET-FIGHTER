@@ -175,6 +175,7 @@
       if (this.state !== State.PLAYING) return;
       this.time += dt;
       this.player.update(dt, this.keys, this.mouse);
+      this.grappleTarget = null;
       this.orbiting = this.orbiting.filter((object) => this.objects.includes(object));
       this.orbiting.forEach((object, index) => {
         const angle = this.player.aim + (index * Math.PI * 2) / Math.max(1, this.orbiting.length) + this.time * 2.4;
@@ -187,6 +188,16 @@
       for (const object of this.objects) {
         object.magnetized = false;
         if (object.held) continue;
+        if (this.pullHeld && object.magneticMass === 2 && this.isInMagneticCone(object) && !this.grappleTarget) {
+          const dx = object.x - this.player.x;
+          const dy = object.y - this.player.y;
+          const distance = Math.hypot(dx, dy) || 1;
+          this.player.vx += (dx / distance) * 1080 * dt;
+          this.player.vy += (dy / distance) * 1080 * dt;
+          object.magnetized = true;
+          this.grappleTarget = object;
+          continue;
+        }
         if (this.pullHeld && object.magneticMass === 1 && this.isInMagneticCone(object)) {
           const anchorX = this.player.x + Math.cos(this.player.aim) * 62;
           const anchorY = this.player.y + Math.sin(this.player.aim) * 62;
