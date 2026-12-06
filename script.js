@@ -62,9 +62,14 @@
       this.held = false;
       this.thrown = false;
       this.hitEnemies = new Set();
+      this.trail = [];
     }
 
     update(dt) {
+      if (this.thrown && Math.hypot(this.vx, this.vy) > 150) {
+        this.trail.push({ x: this.x, y: this.y });
+        if (this.trail.length > 8) this.trail.shift();
+      }
       this.x += this.vx * dt;
       this.y += this.vy * dt;
       const damping = Math.pow(this.friction, dt * 60);
@@ -74,6 +79,15 @@
 
     render(ctx) {
       ctx.save();
+      if (this.trail.length > 1 && this.thrown) {
+        ctx.strokeStyle = "rgba(255, 202, 117, .35)";
+        ctx.lineWidth = Math.max(1, this.radius / 5);
+        ctx.beginPath();
+        ctx.moveTo(this.trail[0].x, this.trail[0].y);
+        for (const point of this.trail) ctx.lineTo(point.x, point.y);
+        ctx.lineTo(this.x, this.y);
+        ctx.stroke();
+      }
       ctx.translate(this.x, this.y);
       ctx.rotate(Math.atan2(this.vy, this.vx) * 0.06);
       ctx.fillStyle = this.color;
@@ -785,6 +799,7 @@
       this.empFields = [];
       this.bossShockwaves = [];
       this.sparks = [];
+      this.popups = [];
       this.hitStop = 0;
       this.shakeAmount = 0;
       this.meleeCooldown = 0;
@@ -1006,6 +1021,11 @@
         spark.vx *= 0.94;
         spark.vy *= 0.94;
         return spark.life > 0;
+      });
+      this.popups = this.popups.filter((popup) => {
+        popup.life -= dt;
+        popup.y -= dt * 26;
+        return popup.life > 0;
       });
       this.explosions = this.explosions.filter((effect) => {
         effect.life -= dt;
@@ -1232,6 +1252,7 @@
           generator.takeDamage(damage);
           object.hitEnemies.add(generator);
           this.triggerImpact(object.x, object.y, object.vx, object.vy);
+          this.popups.push({ x: enemy.x, y: enemy.y - enemy.radius, text: `-${Math.ceil(damage)}`, life: 0.8, maxLife: 0.8 });
           continue;
         }
         for (const enemy of this.enemies) {
@@ -1298,6 +1319,13 @@
       this.comboTimer = 4;
       const multiplier = Math.min(8, 1 + Math.floor((this.combo - 1) / 2));
       this.score += points * multiplier;
+      this.popups.push({
+        x: this.player.x,
+        y: this.player.y - 36,
+        text: `+${points * multiplier}  x${multiplier}`,
+        life: 0.75,
+        maxLife: 0.75
+      });
     }
 
     activateEMP(battery) {
@@ -1489,14 +1517,28 @@
       ctx.lineWidth = 1;
       for (let x = 0; x <= WIDTH; x += 48) {
         ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, HEIGHT);
+        for (let y = 0; y <= HEIGHT; y += 12) {
+          const dx = x - this.player.x;
+          const dy = y - this.player.y;
+          const distance = Math.hypot(dx, dy);
+          const influence = this.pullHeld && distance < this.pullRange ? (1 - distance / this.pullRange) * 7 : 0;
+          const offset = Math.sin(y * 0.025 + this.time * 5) * influence;
+          if (y === 0) ctx.moveTo(x + offset, y);
+          else ctx.lineTo(x + offset, y);
+        }
         ctx.stroke();
       }
       for (let y = 0; y <= HEIGHT; y += 48) {
         ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(WIDTH, y);
+        for (let x = 0; x <= WIDTH; x += 12) {
+          const dx = x - this.player.x;
+          const dy = y - this.player.y;
+          const distance = Math.hypot(dx, dy);
+          const influence = this.pullHeld && distance < this.pullRange ? (1 - distance / this.pullRange) * 7 : 0;
+          const offset = Math.sin(x * 0.025 + this.time * 5) * influence;
+          if (x === 0) ctx.moveTo(x, y + offset);
+          else ctx.lineTo(x, y + offset);
+        }
         ctx.stroke();
       }
       ctx.strokeStyle = "#273b42";
@@ -1578,6 +1620,13 @@
         ctx.moveTo(spark.x, spark.y);
         ctx.lineTo(spark.x - spark.vx * 0.025, spark.y - spark.vy * 0.025);
         ctx.stroke();
+      }
+      for (const popup of this.popups) {
+        ctx.globalAlpha = popup.life / popup.maxLife;
+        ctx.textAlign = "center";
+        ctx.font = "800 14px Segoe UI, sans-serif";
+        ctx.fillStyle = popup.text.startsWith("-") ? "#ffc17a" : "#8df5e7";
+        ctx.fillText(popup.text, popup.x, popup.y);
       }
       ctx.globalAlpha = 1;
       ctx.restore();
