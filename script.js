@@ -465,10 +465,45 @@
     }
   }
 
+  class AudioSynth {
+    constructor() {
+      this.context = null;
+    }
+
+    start() {
+      const AudioContextType = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextType) return;
+      if (!this.context) this.context = new AudioContextType();
+      if (this.context.state === "suspended") this.context.resume();
+    }
+
+    tone(frequency, duration, volume, waveform = "sine") {
+      if (!this.context) return;
+      const oscillator = this.context.createOscillator();
+      const gain = this.context.createGain();
+      const now = this.context.currentTime;
+      oscillator.type = waveform;
+      oscillator.frequency.setValueAtTime(frequency, now);
+      oscillator.frequency.exponentialRampToValueAtTime(Math.max(30, frequency * 0.62), now + duration);
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      oscillator.connect(gain);
+      gain.connect(this.context.destination);
+      oscillator.start(now);
+      oscillator.stop(now + duration);
+    }
+
+    pull(count) { this.tone(80 + count * 18, 0.16, 0.035, "triangle"); }
+    launch() { this.tone(420, 0.28, 0.07, "sawtooth"); }
+    impact() { this.tone(125, 0.12, 0.09, "square"); }
+    zap() { this.tone(760, 0.2, 0.05, "sawtooth"); }
+  }
+
   class Game {
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
+      this.audio = new AudioSynth();
       this.state = State.MENU;
       this.time = 0;
       this.lastFrame = 0;
@@ -539,7 +574,10 @@
         this.mouse.y = ((event.clientY - bounds.top) / bounds.height) * HEIGHT;
       });
       this.canvas.addEventListener("pointerdown", (event) => {
-        if (event.button === 0) this.pullHeld = true;
+        if (event.button === 0) {
+          this.pullHeld = true;
+          if (this.state === State.PLAYING) this.audio.pull(this.orbiting.length);
+        }
         if (event.button === 2) {
           this.repelHeld = true;
           this.launchObjects();
@@ -554,6 +592,7 @@
       });
       this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
       this.canvas.addEventListener("click", () => {
+        this.audio.start();
         if (this.state !== State.PLAYING) this.state = State.PLAYING;
       });
     }
@@ -812,6 +851,7 @@
     triggerImpact(x, y, vx, vy) {
       const impactSpeed = Math.hypot(vx, vy) || 1;
       this.hitStop = Math.max(this.hitStop, 0.045);
+      this.audio.impact();
       this.shakeAmount = Math.min(12, 4 + impactSpeed / 140);
       for (let index = 0; index < 9; index += 1) {
         const angle = Math.atan2(vy, vx) + (Math.random() - 0.5) * 2.4;
@@ -905,6 +945,7 @@
 
     launchObjects() {
       if (this.orbiting.length === 0) return;
+      this.audio.launch();
       const directionX = Math.cos(this.player.aim);
       const directionY = Math.sin(this.player.aim);
       for (const object of this.orbiting) {
@@ -938,6 +979,7 @@
     polarityPulse() {
       if (this.pulseCooldown > 0 || this.player.energy < 25) return;
       this.player.energy -= 25;
+      this.audio.zap();
       this.pulseCooldown = 2.4;
       this.pulseFlash = 0.42;
       for (const object of this.objects) {
