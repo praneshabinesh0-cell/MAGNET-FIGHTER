@@ -327,6 +327,7 @@
       ctx.stroke();
       ctx.restore();
 
+      this.renderTethers(ctx);
       for (const object of this.objects) object.render(ctx);
       this.player.render(ctx);
       if (this.state === State.MENU) {
@@ -337,6 +338,39 @@
         ctx.fillStyle = "#50e4f2";
         ctx.font = "600 16px Segoe UI, sans-serif";
         ctx.fillText("CLICK TO ENTER THE ARENA", WIDTH / 2, 274);
+      }
+    }
+
+    renderTethers(ctx) {
+      const active = this.objects.filter((object) => object.magnetized);
+      if (active.length === 0) return;
+      const startX = this.player.x + Math.cos(this.player.aim) * 22;
+      const startY = this.player.y + Math.sin(this.player.aim) * 22;
+      for (let index = 0; index < active.length; index += 1) {
+        const object = active[index];
+        const color = object.magneticMass === 2 ? "#ff9c5e" : "#51edfa";
+        const dx = object.x - startX;
+        const dy = object.y - startY;
+        const distance = Math.hypot(dx, dy);
+        const segments = Math.max(4, Math.floor(distance / 24));
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = 0.7 + Math.sin(this.time * 18 + index) * 0.18;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        for (let step = 1; step < segments; step += 1) {
+          const progress = step / segments;
+          const wave = Math.sin(this.time * 32 + step * 2.7 + index) * 5;
+          ctx.lineTo(startX + dx * progress - (dy / distance) * wave,
+            startY + dy * progress + (dx / distance) * wave);
+        }
+        ctx.lineTo(object.x, object.y);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(object.x, object.y, object.radius + 5 + Math.sin(this.time * 12) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
     }
   }
