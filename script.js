@@ -205,6 +205,51 @@
     }
   }
 
+  class CrusherTrap {
+    constructor(x, y, width, height, kind) {
+      this.x = x;
+      this.y = y;
+      this.width = width;
+      this.height = height;
+      this.kind = kind;
+      this.active = false;
+    }
+
+    update(dt, now, enemies) {
+      this.active = this.kind === "spikes" || Math.sin(now * 1.4) > -0.15;
+      if (!this.active) return;
+      for (const enemy of enemies) {
+        const overlaps = enemy.x + enemy.radius > this.x && enemy.x - enemy.radius < this.x + this.width &&
+          enemy.y + enemy.radius > this.y && enemy.y - enemy.radius < this.y + this.height;
+        if (overlaps && (enemy.thrown || enemy.magnetized)) enemy.defeated = true;
+      }
+    }
+
+    render(ctx) {
+      ctx.save();
+      if (this.kind === "spikes") {
+        ctx.fillStyle = "#392b31";
+        ctx.fillRect(this.x, this.y, this.width, this.height);
+        ctx.fillStyle = this.active ? "#ff6559" : "#80514d";
+        for (let x = this.x; x < this.x + this.width; x += 20) {
+          ctx.beginPath();
+          ctx.moveTo(x, this.y + this.height);
+          ctx.lineTo(x + 10, this.y);
+          ctx.lineTo(x + 20, this.y + this.height);
+          ctx.fill();
+        }
+      } else {
+        ctx.fillStyle = this.active ? "#8f4641" : "#42545a";
+        ctx.fillRect(this.x, this.y, this.width, this.height);
+        ctx.fillStyle = "#d5a26d";
+        for (let x = this.x + 8; x < this.x + this.width; x += 18) {
+          ctx.fillRect(x, this.y + 4, 8, this.height - 8);
+        }
+      }
+      ctx.restore();
+    }
+  }
+
   class Player {
     constructor() {
       this.x = WIDTH / 2;
@@ -278,7 +323,12 @@
       for (const enemy of this.enemies) {
         if (enemy.shield) this.objects.push(enemy.shield);
       }
-      this.hazards = [new TeslaCoil(190, 130), new TeslaCoil(770, 425)];
+      this.hazards = [
+        new TeslaCoil(190, 130),
+        new TeslaCoil(770, 425),
+        new CrusherTrap(438, 246, 84, 26, "crusher"),
+        new CrusherTrap(310, 477, 190, 18, "spikes")
+      ];
       this.meleeCooldown = 0;
       this.meleeFlash = 0;
       this.objects = [
