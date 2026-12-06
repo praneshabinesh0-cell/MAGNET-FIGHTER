@@ -125,6 +125,8 @@
       this.pullHeld = false;
       this.repelHeld = false;
       this.orbiting = [];
+      this.meleeCooldown = 0;
+      this.meleeFlash = 0;
       this.objects = [
         new PhysicsObject(310, 190),
         new PhysicsObject(650, 200, { color: "#7f6951" }),
@@ -134,6 +136,10 @@
       window.addEventListener("keydown", (event) => {
         this.keys.add(event.code);
         if (event.code.startsWith("Arrow")) event.preventDefault();
+        if (event.code === "Space" && this.state === State.PLAYING) {
+          event.preventDefault();
+          this.meleeAttack();
+        }
       });
       window.addEventListener("keyup", (event) => this.keys.delete(event.code));
       this.canvas.addEventListener("pointermove", (event) => {
@@ -174,6 +180,8 @@
     update(dt) {
       if (this.state !== State.PLAYING) return;
       this.time += dt;
+      this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
+      this.meleeFlash = Math.max(0, this.meleeFlash - dt);
       this.player.update(dt, this.keys, this.mouse);
       this.grappleTarget = null;
       this.orbiting = this.orbiting.filter((object) => this.objects.includes(object));
@@ -284,6 +292,22 @@
       this.orbiting = [];
     }
 
+    meleeAttack() {
+      if (this.meleeCooldown > 0) return;
+      this.meleeCooldown = 0.55;
+      this.meleeFlash = 0.18;
+      for (const object of this.objects) {
+        const dx = object.x - this.player.x;
+        const dy = object.y - this.player.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > 92 || object.held) continue;
+        const direction = distance || 1;
+        object.vx += (dx / direction) * 430;
+        object.vy += (dy / direction) * 430;
+        object.thrown = true;
+      }
+    }
+
     render() {
       const ctx = this.ctx;
       ctx.fillStyle = "#10171d";
@@ -330,6 +354,13 @@
       this.renderTethers(ctx);
       for (const object of this.objects) object.render(ctx);
       this.player.render(ctx);
+      if (this.meleeFlash > 0) {
+        ctx.strokeStyle = `rgba(255, 231, 154, ${this.meleeFlash / 0.18})`;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(this.player.x, this.player.y, 36 + (0.18 - this.meleeFlash) * 260, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       if (this.state === State.MENU) {
         ctx.textAlign = "center";
         ctx.fillStyle = "#eaf7fa";
