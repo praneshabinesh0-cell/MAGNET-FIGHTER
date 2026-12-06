@@ -46,6 +46,7 @@
           const speed = Math.hypot(object.vx, object.vy);
           const damage = clamp(speed * object.mass / 230, 1, 8);
           enemy.takeDamage(damage, (object.vx / speed) * speed * 0.6, (object.vy / speed) * speed * 0.6);
+          this.triggerImpact(object.x, object.y, object.vx, object.vy);
           this.recharge(6);
           object.hitEnemies.add(enemy);
         }
@@ -59,6 +60,22 @@
 
     recharge(amount) {
       this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + amount);
+    }
+
+    triggerImpact(x, y, vx, vy) {
+      const speed = Math.hypot(vx, vy) || 1;
+      this.hitStop = Math.max(this.hitStop, 0.045);
+      this.shakeAmount = Math.min(12, 4 + speed / 140);
+      for (let index = 0; index < 9; index += 1) {
+        const angle = Math.atan2(vy, vx) + (Math.random() - 0.5) * 2.4;
+        const speed = 80 + Math.random() * 260;
+        this.sparks.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 0.16 + Math.random() * 0.2
+        });
+      }
     }
 
     detonate(barrel) {
@@ -393,6 +410,9 @@
       ];
       this.objects.push(new ExplosiveBarrel(260, 330), new ExplosiveBarrel(680, 325));
       this.explosions = [];
+      this.sparks = [];
+      this.hitStop = 0;
+      this.shakeAmount = 0;
       this.meleeCooldown = 0;
       this.meleeFlash = 0;
       this.frame = this.frame.bind(this);
@@ -434,12 +454,21 @@
       const elapsed = this.lastFrame ? (timestamp - this.lastFrame) / 1000 : 0;
       const dt = Math.min(Math.max(elapsed, 0), 1 / 30);
       this.lastFrame = timestamp;
-      this.time += dt;
+      this.hitStop = Math.max(0, this.hitStop - dt);
+      this.shakeAmount = Math.max(0, this.shakeAmount - dt * 30);
+      this.sparks = this.sparks.filter((spark) => {
+        spark.life -= dt;
+        spark.x += spark.vx * dt;
+        spark.y += spark.vy * dt;
+        spark.vx *= 0.94;
+        spark.vy *= 0.94;
+        return spark.life > 0;
+      });
       this.explosions = this.explosions.filter((effect) => {
         effect.life -= dt;
         return effect.life > 0;
       });
-      this.update(dt);
+      this.update(this.hitStop > 0 ? 0 : dt);
       this.render();
       requestAnimationFrame(this.frame);
     }
@@ -627,6 +656,10 @@
 
     render() {
       const ctx = this.ctx;
+      ctx.save();
+      if (this.shakeAmount > 0) {
+        ctx.translate(Math.sin(this.time * 83) * this.shakeAmount, Math.cos(this.time * 71) * this.shakeAmount);
+      }
       ctx.fillStyle = "#10171d";
       ctx.fillRect(0, 0, WIDTH, HEIGHT);
       ctx.strokeStyle = "rgba(80, 119, 130, .12)";
@@ -688,6 +721,17 @@
         ctx.arc(this.player.x, this.player.y, 36 + (0.18 - this.meleeFlash) * 260, 0, Math.PI * 2);
         ctx.stroke();
       }
+      for (const spark of this.sparks) {
+        ctx.globalAlpha = spark.life / 0.36;
+        ctx.strokeStyle = "#ffe4a3";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(spark.x, spark.y);
+        ctx.lineTo(spark.x - spark.vx * 0.025, spark.y - spark.vy * 0.025);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
       ctx.textAlign = "left";
       ctx.font = "700 11px Segoe UI, sans-serif";
       ctx.fillStyle = "#b9d1d7";
