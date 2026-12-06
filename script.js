@@ -143,10 +143,16 @@
       });
       this.canvas.addEventListener("pointerdown", (event) => {
         if (event.button === 0) this.pullHeld = true;
-        if (event.button === 2) this.repelHeld = true;
+        if (event.button === 2) {
+          this.repelHeld = true;
+          this.launchObjects();
+        }
       });
       window.addEventListener("pointerup", (event) => {
-        if (event.button === 0) this.pullHeld = false;
+        if (event.button === 0) {
+          if (this.pullHeld) this.launchObjects();
+          this.pullHeld = false;
+        }
         if (event.button === 2) this.repelHeld = false;
       });
       this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
@@ -207,6 +213,20 @@
       if (distance > 220) return false;
       const angle = Math.atan2(dy, dx);
       return Math.abs(Math.atan2(Math.sin(angle - this.player.aim), Math.cos(angle - this.player.aim))) < 0.62;
+    }
+
+    launchObjects() {
+      if (this.orbiting.length === 0) return;
+      const directionX = Math.cos(this.player.aim);
+      const directionY = Math.sin(this.player.aim);
+      for (const object of this.orbiting) {
+        object.held = false;
+        object.thrown = true;
+        object.kineticImpact = true;
+        object.vx = directionX * 690 + this.player.vx * 0.35;
+        object.vy = directionY * 690 + this.player.vy * 0.35;
+      }
+      this.orbiting = [];
     }
 
     render() {
