@@ -23,7 +23,7 @@
     { name: "High-Voltage Substation", waves: [["drone", "drone", "sniper"], ["shield", "drone", "sniper"], ["drone", "shield", "sniper", "drone"]],
       objects: [["crate", 280, 210], ["battery", 480, 270], ["anchor", 690, 390]],
       hazards: [["tesla", 240, 160], ["tesla", 480, 270], ["tesla", 720, 390]] },
-    { name: "Scrap Colossus", waves: [["drone", "drone", "shield"], ["drone", "drone"], ["drone", "shield"]],
+    { name: "Scrap Colossus", waves: [["drone", "drone", "shield"], ["drone", "drone"], ["colossus", "drone", "shield"]],
       objects: [["anchor", 280, 250], ["anchor", 680, 250], ["battery", 480, 450]],
       hazards: [["tesla", 180, 270], ["tesla", 780, 270]] },
     { name: "Mag-Lev Freight Train", waves: [["sniper", "drone", "drone"], ["sniper", "sniper", "shield"], ["sniper", "golem", "drone"]],
@@ -281,6 +281,60 @@
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  class ScrapColossus extends Enemy {
+    constructor(x, y) {
+      super(x, y, { name: "Scrap Colossus", hp: 42, mass: 5, radius: 48, magneticMass: 0, color: "#815d47", knockbackResistance: 0.9 });
+      this.type = "colossus";
+      this.platesRemaining = 4;
+      this.rotation = 0;
+      this.plates = Array.from({ length: 4 }, (_, index) => {
+        const plate = new PhysicsObject(x, y, {
+          name: "colossus armor plate", mass: 1.8, radius: 15, magneticMass: 1, color: "#9b7756"
+        });
+        plate.attached = true;
+        plate.owner = this;
+        plate.plateIndex = index;
+        return plate;
+      });
+    }
+
+    chase(player, dt) {
+      const dx = player.x - this.x;
+      const dy = player.y - this.y;
+      const distance = Math.hypot(dx, dy) || 1;
+      this.rotation = Math.atan2(dy, dx);
+      if (this.stun <= 0) {
+        this.vx += (dx / distance) * 20 * dt;
+        this.vy += (dy / distance) * 20 * dt;
+      }
+    }
+
+    takeDamage(amount, knockbackX = 0, knockbackY = 0) {
+      if (this.platesRemaining > 0) {
+        this.flash = 0.08;
+        return;
+      }
+      super.takeDamage(amount, knockbackX, knockbackY);
+    }
+
+    render(ctx) {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.fillStyle = this.flash > 0 ? "#fff2cf" : this.color;
+      ctx.strokeStyle = this.platesRemaining > 0 ? "#ffc76b" : "#6ce9f1";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = this.platesRemaining > 0 ? "#503d34" : "#5df5ff";
+      ctx.beginPath();
+      ctx.arc(0, 0, 15, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
   }
@@ -661,6 +715,7 @@
       if (type === "drone") return new ScrapDrone(x, y);
       if (type === "shield") return new RiotShieldBot(x, y);
       if (type === "golem") return new StoneGolem(x, y);
+      if (type === "colossus") return new ScrapColossus(x, y);
       if (type === "sniper") return new RailgunSniper(x, y);
       if (type === "leech") return new PolarityLeech(x, y);
       throw new Error(`Unknown enemy type: ${type}`);
@@ -706,6 +761,7 @@
         const enemy = this.createEnemy(wave[index], x, y);
         this.enemies.push(enemy);
         if (enemy.shield) this.objects.push(enemy.shield);
+        if (enemy.plates) this.objects.push(...enemy.plates);
       }
       this.wavePending = false;
       this.waveDelay = 0;
@@ -768,13 +824,18 @@
       for (const object of this.objects) {
         object.magnetized = false;
         if (object.attached && object.owner && this.pullHeld && this.player.energy > 0 && !this.isJammed() && this.isInMagneticCone(object)) {
+          if (object.owner.type === "colossus") object.owner.platesRemaining = Math.max(0, object.owner.platesRemaining - 1);
+          else object.owner.shield = null;
           object.attached = false;
-          object.owner.shield = null;
+          object.owner = null;
         }
         if (object.attached && object.owner) {
-          const angle = Math.atan2(this.player.y - object.owner.y, this.player.x - object.owner.x);
-          object.x = object.owner.x + Math.cos(angle) * 24;
-          object.y = object.owner.y + Math.sin(angle) * 24;
+          const angle = object.owner.type === "colossus"
+            ? object.owner.rotation + object.plateIndex * Math.PI / 2
+            : Math.atan2(this.player.y - object.owner.y, this.player.x - object.owner.x);
+          const offset = object.owner.type === "colossus" ? 44 : 24;
+          object.x = object.owner.x + Math.cos(angle) * offset;
+          object.y = object.owner.y + Math.sin(angle) * offset;
           continue;
         }
         if (object.held) continue;
