@@ -70,6 +70,27 @@
     }
   }
 
+  class MetalSlug extends PhysicsObject {
+    constructor(x, y, vx, vy, owner = "enemy") {
+      super(x, y, { name: "metal slug", mass: 0.2, radius: 5, magneticMass: 1, color: "#b8d5db" });
+      this.vx = vx;
+      this.vy = vy;
+      this.owner = owner;
+      this.isProjectile = true;
+    }
+
+    render(ctx) {
+      ctx.save();
+      ctx.strokeStyle = this.owner === "player" ? "#65f5ff" : "#ff765f";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(this.x, this.y);
+      ctx.lineTo(this.x - this.vx * 0.025, this.y - this.vy * 0.025);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   class Enemy extends PhysicsObject {
     constructor(x, y, options = {}) {
       super(x, y, {
@@ -295,6 +316,7 @@
       this.aim = 0;
       this.energy = 100;
       this.maxEnergy = 100;
+      this.health = 100;
     }
 
     update(dt, keys, mouse) {
@@ -366,6 +388,7 @@
         new RiotShieldBot(790, 280),
         new StoneGolem(795, 435)
       ];
+      this.projectiles = [];
       for (const enemy of this.enemies) {
         if (enemy.shield) this.objects.push(enemy.shield);
       }
@@ -545,9 +568,39 @@
         enemy.x = clamp(enemy.x, enemy.radius + 6, WIDTH - enemy.radius - 6);
         enemy.y = clamp(enemy.y, enemy.radius + 6, HEIGHT - enemy.radius - 6);
       }
+      this.updateProjectiles(dt);
       for (const hazard of this.hazards) hazard.update(dt, this.time, this.enemies);
       this.resolveEnemyImpacts();
       this.resolveObjectCollisions();
+    }
+
+    updateProjectiles(dt) {
+      for (const projectile of this.projectiles) {
+        if (projectile.owner === "enemy" && this.pullHeld && this.player.energy > 0 &&
+            this.isInMagneticCone(projectile)) {
+          const speed = Math.max(560, Math.hypot(projectile.vx, projectile.vy) * 2);
+          projectile.owner = "player";
+          projectile.vx = Math.cos(this.player.aim) * speed;
+          projectile.vy = Math.sin(this.player.aim) * speed;
+          this.player.energy = Math.max(0, this.player.energy - 5);
+        }
+        projectile.update(dt);
+        if (projectile.owner === "player") {
+          const target = this.enemies.find((enemy) => Math.hypot(enemy.x - projectile.x, enemy.y - projectile.y) < enemy.radius);
+          if (target) {
+            target.takeDamage(3, projectile.vx * 0.2, projectile.vy * 0.2);
+            projectile.removed = true;
+          }
+        } else if (Math.hypot(this.player.x - projectile.x, this.player.y - projectile.y) < this.player.radius + projectile.radius) {
+          this.player.health = Math.max(0, this.player.health - 12);
+          projectile.removed = true;
+          if (this.player.health === 0) this.state = State.GAME_OVER;
+        }
+        if (projectile.x < 0 || projectile.x > WIDTH || projectile.y < 0 || projectile.y > HEIGHT) {
+          projectile.removed = true;
+        }
+      }
+      this.projectiles = this.projectiles.filter((projectile) => !projectile.removed);
     }
 
     resolveEnemyImpacts() {
@@ -785,6 +838,7 @@
 
       this.renderTethers(ctx);
       for (const object of this.objects) object.render(ctx);
+      for (const projectile of this.projectiles) projectile.render(ctx);
       for (const enemy of this.enemies) enemy.render(ctx);
       for (const hazard of this.hazards) hazard.render(ctx);
       for (const effect of this.explosions) {
