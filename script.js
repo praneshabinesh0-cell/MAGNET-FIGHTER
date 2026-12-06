@@ -26,6 +26,24 @@
       this.name = options.name ?? "scrap";
       this.held = false;
       this.thrown = false;
+      this.hitEnemies = new Set();
+    }
+
+    resolveEnemyImpacts() {
+      for (const object of this.objects) {
+        if (!object.thrown || Math.hypot(object.vx, object.vy) < 180) continue;
+        for (const enemy of this.enemies) {
+          if (enemy.defeated || object.hitEnemies.has(enemy)) continue;
+          const dx = enemy.x - object.x;
+          const dy = enemy.y - object.y;
+          if (Math.hypot(dx, dy) > enemy.radius + object.radius) continue;
+          const speed = Math.hypot(object.vx, object.vy);
+          const damage = clamp(speed * object.mass / 230, 1, 8);
+          enemy.takeDamage(damage, (object.vx / speed) * speed * 0.6, (object.vy / speed) * speed * 0.6);
+          object.hitEnemies.add(enemy);
+        }
+      }
+      this.enemies = this.enemies.filter((enemy) => !enemy.defeated);
     }
 
     update(dt) {
@@ -314,7 +332,18 @@
           enemy.chase(this.player, dt);
         }
         enemy.updateEnemy(dt);
+        const atWall = enemy.x < enemy.radius + 6 || enemy.x > WIDTH - enemy.radius - 6 ||
+          enemy.y < enemy.radius + 6 || enemy.y > HEIGHT - enemy.radius - 6;
+        if (atWall && enemy.magnetized && Math.hypot(enemy.vx, enemy.vy) > 160) {
+          const speed = Math.hypot(enemy.vx, enemy.vy);
+          enemy.takeDamage(clamp(speed * enemy.mass / 320, 1, 5));
+          enemy.vx *= -0.5;
+          enemy.vy *= -0.5;
+        }
+        enemy.x = clamp(enemy.x, enemy.radius + 6, WIDTH - enemy.radius - 6);
+        enemy.y = clamp(enemy.y, enemy.radius + 6, HEIGHT - enemy.radius - 6);
       }
+      this.resolveEnemyImpacts();
       this.resolveObjectCollisions();
     }
 
@@ -372,6 +401,7 @@
         object.held = false;
         object.thrown = true;
         object.kineticImpact = true;
+        object.hitEnemies = new Set();
         object.vx = directionX * 690 + this.player.vx * 0.35;
         object.vy = directionY * 690 + this.player.vy * 0.35;
       }
