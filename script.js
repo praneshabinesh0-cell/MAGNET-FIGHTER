@@ -1565,6 +1565,20 @@
       ctx.fillRect(24, 40, 170 * energyRatio, 10);
       ctx.strokeStyle = "#55737c";
       ctx.strokeRect(24, 40, 170, 10);
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#b9d1d7";
+      ctx.font = "700 10px Segoe UI, sans-serif";
+      ctx.fillText("VITALS", 24, 66);
+      ctx.fillStyle = "#281b23";
+      ctx.fillRect(24, 72, 170, 9);
+      const healthRatio = this.player.health / 100;
+      ctx.fillStyle = healthRatio > 0.3 ? "#eb6b71" : "#ffad5c";
+      ctx.fillRect(24, 72, 170 * healthRatio, 9);
+      ctx.strokeStyle = "#755157";
+      ctx.strokeRect(24, 72, 170, 9);
+      ctx.fillStyle = "#c8d8dc";
+      ctx.font = "700 10px Segoe UI, sans-serif";
+      ctx.fillText(`ORBIT ${this.orbiting.length}/${this.orbitCapacity}`, 24, 99);
       ctx.textAlign = "center";
       ctx.fillStyle = "#b9d1d7";
       ctx.font = "700 12px Segoe UI, sans-serif";
@@ -1606,6 +1620,10 @@
         ctx.fillStyle = "#ffd26e";
         ctx.font = "900 20px Segoe UI, sans-serif";
         ctx.fillText(`${this.combo} HIT  x${multiplier}`, WIDTH - 24, 62);
+        ctx.fillStyle = "#382d23";
+        ctx.fillRect(WIDTH - 174, 71, 150, 5);
+        ctx.fillStyle = "#ffd26e";
+        ctx.fillRect(WIDTH - 174, 71, 150 * (this.comboTimer / 4), 5);
       }
       if (this.state === State.MENU) {
         ctx.textAlign = "center";
