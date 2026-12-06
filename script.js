@@ -6,6 +6,7 @@
   const State = Object.freeze({
     MENU: "MENU",
     PLAYING: "PLAYING",
+    PAUSED: "PAUSED",
     LEVEL_SELECT: "LEVEL_SELECT",
     LEVEL_CLEAR: "LEVEL_CLEAR",
     GAME_OVER: "GAME_OVER"
@@ -505,6 +506,7 @@
       const target = enemies.find((enemy) => Math.hypot(enemy.x - this.x, enemy.y - this.y) < this.radius + enemy.radius);
       if (!target) return;
       target.takeDamage(2, (target.x - this.x) * 2, (target.y - this.y) * 2);
+      if (target.defeated) target.defeatedByHazard = true;
       target.stun = Math.max(target.stun, 0.8);
       this.nextShockAt = now + 0.9;
     }
@@ -556,7 +558,10 @@
       for (const enemy of enemies) {
         const overlaps = enemy.x + enemy.radius > this.x && enemy.x - enemy.radius < this.x + this.width &&
           enemy.y + enemy.radius > this.y && enemy.y - enemy.radius < this.y + this.height;
-        if (overlaps && (enemy.thrown || enemy.magnetized)) enemy.defeated = true;
+        if (overlaps && (enemy.thrown || enemy.magnetized)) {
+          enemy.defeated = true;
+          enemy.defeatedByHazard = true;
+        }
       }
     }
 
@@ -596,7 +601,10 @@
       for (const enemy of enemies) {
         const overlaps = enemy.x + enemy.radius > this.x && enemy.x - enemy.radius < this.x + this.width &&
           enemy.y + enemy.radius > this.y && enemy.y - enemy.radius < this.y + this.height;
-        if (overlaps && (enemy.thrown || enemy.magnetized)) enemy.defeated = true;
+        if (overlaps && (enemy.thrown || enemy.magnetized)) {
+          enemy.defeated = true;
+          enemy.defeatedByHazard = true;
+        }
       }
     }
 
@@ -784,6 +792,9 @@
       this.pulseCooldown = 0;
       this.pulseFlash = 0;
       this.score = 0;
+      this.shotsFired = 0;
+      this.successfulHits = 0;
+      this.hazardKills = 0;
       this.combo = 0;
       this.comboTimer = 0;
       this.bestCombo = 0;
@@ -805,6 +816,11 @@
         if (event.code === "KeyL" &&
             (this.state === State.MENU || this.state === State.GAME_OVER || this.state === State.LEVEL_CLEAR)) {
           this.state = State.LEVEL_SELECT;
+        }
+        if (event.code === "Escape") {
+          if (this.state === State.PLAYING) this.state = State.PAUSED;
+          else if (this.state === State.PAUSED) this.state = State.PLAYING;
+          else if (this.state === State.LEVEL_SELECT) this.state = State.MENU;
         }
       });
       window.addEventListener("keyup", (event) => this.keys.delete(event.code));
@@ -853,7 +869,12 @@
             this.loadLevel(levelIndex);
             this.state = State.PLAYING;
           }
-        } else if (this.state === State.LEVEL_CLEAR || this.state === State.GAME_OVER) {
+        } else if (this.state === State.PAUSED) {
+          this.state = State.PLAYING;
+        } else if (this.state === State.GAME_OVER) {
+          this.loadLevel(this.levelIndex);
+          this.state = State.PLAYING;
+        } else if (this.state === State.LEVEL_CLEAR) {
           this.state = State.LEVEL_SELECT;
         }
       });
@@ -938,6 +959,9 @@
       this.levelIndex = index;
       this.waveIndex = 0;
       this.score = 0;
+      this.shotsFired = 0;
+      this.successfulHits = 0;
+      this.hazardKills = 0;
       this.combo = 0;
       this.bestCombo = 0;
       this.tutorialTimer = index === 0 ? 30 : 0;
@@ -1228,6 +1252,7 @@
           this.triggerImpact(object.x, object.y, object.vx, object.vy);
           this.recharge(6);
           this.awardCombo(100);
+          this.successfulHits += 1;
           object.hitEnemies.add(enemy);
         }
       }
@@ -1237,6 +1262,7 @@
       if (this.enemies.length < previousEnemyCount) {
         const defeated = previousEnemyCount - this.enemies.length;
         this.recharge(defeated * 14);
+        this.hazardKills += defeatedEnemies.filter((enemy) => enemy.defeatedByHazard).length;
         for (const enemy of defeatedEnemies) {
           this.kills += 1;
           this.awardCombo(250);
@@ -1402,6 +1428,7 @@
         object.vx = directionX * this.launchSpeed + this.player.vx * 0.35;
         object.vy = directionY * this.launchSpeed + this.player.vy * 0.35;
       }
+      this.shotsFired += this.orbiting.length;
       this.orbiting = [];
     }
 
@@ -1648,9 +1675,23 @@
         ctx.fillStyle = "#eff8f8";
         ctx.font = "700 18px Segoe UI, sans-serif";
         ctx.fillText(`SCORE ${this.score}  |  BEST COMBO ${this.bestCombo}`, WIDTH / 2, 270);
+        const accuracy = this.shotsFired ? Math.round(Math.min(1, this.successfulHits / this.shotsFired) * 100) : 0;
+        ctx.font = "600 14px Segoe UI, sans-serif";
+        const rank = this.bestCombo >= 12 ? "S" : this.bestCombo >= 6 ? "A" : "B";
+        ctx.fillText(`ACCURACY ${accuracy}%  |  HAZARD KILLS ${this.hazardKills}  |  RANK ${rank}`, WIDTH / 2, 300);
         ctx.fillStyle = "#50e4f2";
         ctx.font = "600 14px Segoe UI, sans-serif";
-        ctx.fillText("CLICK TO CONTINUE", WIDTH / 2, 320);
+        ctx.fillText("CLICK TO SELECT NEXT OPERATION", WIDTH / 2, 335);
+      } else if (this.state === State.PAUSED) {
+        ctx.fillStyle = "rgba(4, 9, 14, .82)";
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#eaf7fa";
+        ctx.font = "900 44px Segoe UI, sans-serif";
+        ctx.fillText("PAUSED", WIDTH / 2, 230);
+        ctx.fillStyle = "#63e6ee";
+        ctx.font = "600 16px Segoe UI, sans-serif";
+        ctx.fillText("PRESS ESC OR CLICK TO RESUME", WIDTH / 2, 282);
       } else if (this.state === State.GAME_OVER) {
         ctx.fillStyle = "rgba(4, 9, 14, .86)";
         ctx.fillRect(0, 0, WIDTH, HEIGHT);
