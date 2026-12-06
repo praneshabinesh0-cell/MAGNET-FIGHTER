@@ -459,6 +459,7 @@
   class CrusherTrap {
     constructor(x, y, width, height, kind) {
       this.x = x;
+      this.baseX = x;
       this.y = y;
       this.width = width;
       this.height = height;
@@ -467,6 +468,7 @@
     }
 
     update(dt, now, enemies) {
+      if (this.kind === "crusher") this.x = this.baseX + Math.sin(now * 0.9) * 34;
       this.active = this.kind === "spikes" || Math.sin(now * 1.4) > -0.15;
       if (!this.active) return;
       for (const enemy of enemies) {
