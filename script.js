@@ -78,6 +78,8 @@
       this.keys = new Set();
       this.mouse = { x: WIDTH / 2 + 100, y: HEIGHT / 2 };
       this.player = new Player();
+      this.pullHeld = false;
+      this.repelHeld = false;
       this.frame = this.frame.bind(this);
       window.addEventListener("keydown", (event) => {
         this.keys.add(event.code);
@@ -89,6 +91,15 @@
         this.mouse.x = ((event.clientX - bounds.left) / bounds.width) * WIDTH;
         this.mouse.y = ((event.clientY - bounds.top) / bounds.height) * HEIGHT;
       });
+      this.canvas.addEventListener("pointerdown", (event) => {
+        if (event.button === 0) this.pullHeld = true;
+        if (event.button === 2) this.repelHeld = true;
+      });
+      window.addEventListener("pointerup", (event) => {
+        if (event.button === 0) this.pullHeld = false;
+        if (event.button === 2) this.repelHeld = false;
+      });
+      this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
       this.canvas.addEventListener("click", () => {
         if (this.state !== State.PLAYING) this.state = State.PLAYING;
       });
@@ -131,6 +142,27 @@
       ctx.strokeStyle = "#273b42";
       ctx.lineWidth = 8;
       ctx.strokeRect(4, 4, WIDTH - 8, HEIGHT - 8);
+
+      const fieldColor = this.repelHeld ? "#ff684d" : this.pullHeld ? "#35e7f0" : "#b7d2d7";
+      const fieldRadius = 210;
+      ctx.save();
+      ctx.translate(this.player.x, this.player.y);
+      ctx.rotate(this.player.aim);
+      const field = ctx.createRadialGradient(20, 0, 12, 20, 0, fieldRadius);
+      field.addColorStop(0, this.repelHeld ? "rgba(255, 104, 77, .2)" : "rgba(53, 231, 240, .17)");
+      field.addColorStop(1, "rgba(53, 231, 240, 0)");
+      ctx.fillStyle = field;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, fieldRadius, -0.55, 0.55);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = `${fieldColor}55`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, fieldRadius, -0.55, 0.55);
+      ctx.stroke();
+      ctx.restore();
 
       this.player.render(ctx);
       if (this.state === State.MENU) {
