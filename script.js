@@ -557,6 +557,7 @@
       this.waveIndex = 0;
       this.waveDelay = 0;
       this.wavePending = false;
+      this.waveBannerTimer = 0;
       this.objects = [];
       this.enemies = [];
       this.projectiles = [];
@@ -667,6 +668,7 @@
       }
       this.wavePending = false;
       this.waveDelay = 0;
+      this.waveBannerTimer = 2.4;
     }
 
     frame(timestamp) {
@@ -699,6 +701,7 @@
     update(dt) {
       if (this.state !== State.PLAYING) return;
       this.time += dt;
+      this.waveBannerTimer = Math.max(0, this.waveBannerTimer - dt);
       if (this.pullHeld && this.player.energy > 0 && !this.isJammed()) {
         this.player.energy = Math.max(0, this.player.energy - dt * (18 + this.orbiting.length * 3));
       } else {
@@ -1204,6 +1207,12 @@
       ctx.font = "700 12px Segoe UI, sans-serif";
       const currentLevel = this.levels[this.levelIndex];
       ctx.fillText(`${currentLevel.name.toUpperCase()}  |  WAVE ${this.waveIndex + 1}/${currentLevel.waves.length}`, WIDTH / 2, 32);
+      if (this.waveBannerTimer > 0) {
+        ctx.textAlign = "center";
+        ctx.fillStyle = `rgba(94, 243, 250, ${Math.min(1, this.waveBannerTimer)})`;
+        ctx.font = "900 24px Segoe UI, sans-serif";
+        ctx.fillText(this.waveIndex === 0 && this.levelIndex === 0 ? "SCRAP DRONES INBOUND" : `WAVE ${this.waveIndex + 1} INBOUND`, WIDTH / 2, HEIGHT / 2 - 115);
+      }
       ctx.textAlign = "right";
       ctx.fillStyle = "#d6e7ea";
       ctx.font = "700 14px Segoe UI, sans-serif";
