@@ -935,6 +935,7 @@
       this.score = 0;
       this.combo = 0;
       this.bestCombo = 0;
+      this.tutorialTimer = index === 0 ? 30 : 0;
       this.player.health = 100;
       this.player.energy = this.player.maxEnergy;
       const level = this.levels[index];
@@ -1008,6 +1009,7 @@
       this.pulseFlash = Math.max(0, this.pulseFlash - dt);
       this.comboTimer = Math.max(0, this.comboTimer - dt);
       if (this.comboTimer === 0) this.combo = 0;
+      this.tutorialTimer = Math.max(0, this.tutorialTimer - dt);
       this.player.update(dt, this.keys, this.mouse);
       for (const trainCar of this.trainCars) trainCar.update(this.time);
       this.grappleTarget = null;
@@ -1635,6 +1637,43 @@
         ctx.font = "600 16px Segoe UI, sans-serif";
         ctx.fillText("CLICK TO RETRY OR PRESS L TO SELECT A LEVEL", WIDTH / 2, 280);
       }
+      this.renderTutorial(ctx);
+    }
+
+    renderTutorial(ctx) {
+      if (this.state !== State.PLAYING || this.tutorialTimer <= 0) return;
+      const progress = Math.ceil(this.tutorialTimer);
+      let instruction = "HOLD LEFT MOUSE TO PULL METAL";
+      if (this.grappleTarget) instruction = "HEAVY ANCHOR LOCKED - PULL TO GRAPPLE";
+      else if (this.orbiting.length > 0) instruction = "RELEASE LEFT MOUSE TO LAUNCH ORBITING SCRAP";
+      else if (this.pullHeld) instruction = "FIELD ACTIVE - MOVE AIM TO SELECT METAL";
+      ctx.fillStyle = "rgba(7, 18, 24, .92)";
+      ctx.fillRect(22, HEIGHT - 100, 370, 76);
+      ctx.strokeStyle = "#46dce7";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(22, HEIGHT - 100, 370, 76);
+      ctx.fillStyle = "#74eaf0";
+      ctx.textAlign = "left";
+      ctx.font = "800 10px Segoe UI, sans-serif";
+      ctx.fillText(`FIELD TRAINING  |  ${progress}s`, 36, HEIGHT - 80);
+      ctx.fillStyle = "#e9f4f4";
+      ctx.font = "700 12px Segoe UI, sans-serif";
+      ctx.fillText(instruction, 36, HEIGHT - 58);
+      ctx.strokeStyle = "#d7f8fb";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(342, HEIGHT - 89, 28, 42);
+      ctx.beginPath();
+      ctx.moveTo(356, HEIGHT - 89);
+      ctx.lineTo(356, HEIGHT - 72);
+      ctx.stroke();
+      ctx.fillStyle = this.pullHeld ? "#44eff7" : "#51636a";
+      ctx.fillRect(344, HEIGHT - 87, 11, 12);
+      ctx.fillStyle = this.repelHeld ? "#ff7561" : "#51636a";
+      ctx.fillRect(357, HEIGHT - 87, 11, 12);
+      ctx.fillStyle = "#9bb6bc";
+      ctx.font = "600 8px Segoe UI, sans-serif";
+      ctx.fillText("L", 349, HEIGHT - 58);
+      ctx.fillText("R", 361, HEIGHT - 58);
     }
 
     renderLevelSelect(ctx) {
