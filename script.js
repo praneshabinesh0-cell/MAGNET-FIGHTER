@@ -16,7 +16,7 @@
       hazards: [["tesla", 190, 130], ["tesla", 770, 425], ["crusher", 438, 246, 84, 26], ["spikes", 310, 477, 190, 18]] },
     { name: "The Smelting Floor", waves: [["drone", "drone", "golem"], ["drone", "shield", "golem"], ["drone", "drone", "shield", "golem"]],
       objects: [["crate", 250, 150], ["crate", 700, 380], ["anchor", 500, 460], ["barrel", 190, 360]],
-      hazards: [["spikes", 370, 255, 220, 22], ["crusher", 100, 235, 74, 30]] },
+      hazards: [["lava", 380, 180, 200, 180], ["spikes", 370, 255, 220, 22], ["crusher", 100, 235, 74, 30]] },
     { name: "Security Checkpoint", waves: [["shield", "drone", "drone"], ["shield", "shield", "drone"], ["shield", "drone", "drone", "drone"]],
       objects: [["crate", 250, 250], ["barrel", 360, 270], ["barrel", 680, 300]],
       hazards: [["crusher", 450, 180, 90, 28], ["crusher", 450, 330, 90, 28]] },
@@ -439,6 +439,38 @@
     }
   }
 
+  class LavaPit extends CrusherTrap {
+    constructor(x, y, width, height) {
+      super(x, y, width, height, "lava");
+      this.phase = Math.random() * Math.PI * 2;
+    }
+
+    update(dt, now, enemies) {
+      this.phase += dt * 3;
+      for (const enemy of enemies) {
+        const overlaps = enemy.x + enemy.radius > this.x && enemy.x - enemy.radius < this.x + this.width &&
+          enemy.y + enemy.radius > this.y && enemy.y - enemy.radius < this.y + this.height;
+        if (overlaps && (enemy.thrown || enemy.magnetized)) enemy.defeated = true;
+      }
+    }
+
+    render(ctx) {
+      ctx.save();
+      ctx.fillStyle = "#281b20";
+      ctx.fillRect(this.x - 6, this.y - 6, this.width + 12, this.height + 12);
+      const gradient = ctx.createLinearGradient(this.x, this.y, this.x + this.width, this.y + this.height);
+      gradient.addColorStop(0, "#ffb344");
+      gradient.addColorStop(0.5, "#ef5432");
+      gradient.addColorStop(1, "#9d2b37");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(this.x, this.y, this.width, this.height);
+      ctx.globalAlpha = 0.3 + Math.sin(this.phase) * 0.15;
+      ctx.fillStyle = "#ffe28a";
+      ctx.fillRect(this.x + 12, this.y + this.height * 0.46, this.width - 24, 4);
+      ctx.restore();
+    }
+  }
+
   class Player {
     constructor() {
       this.x = WIDTH / 2;
@@ -639,6 +671,7 @@
     createHazard(config) {
       const [type, x, y, width, height] = config;
       if (type === "tesla") return new TeslaCoil(x, y);
+      if (type === "lava") return new LavaPit(x, y, width, height);
       if (type === "crusher" || type === "spikes") return new CrusherTrap(x, y, width, height, type);
       throw new Error(`Unknown hazard type: ${type}`);
     }
