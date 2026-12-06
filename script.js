@@ -70,6 +70,19 @@
     }
   }
 
+  class EMPBattery extends PhysicsObject {
+    constructor(x, y) {
+      super(x, y, { name: "charged EMP battery", mass: 1.1, radius: 15, magneticMass: 1, color: "#39818a" });
+      this.empBattery = true;
+    }
+
+    render(ctx) {
+      super.render(ctx);
+      ctx.fillStyle = "#9bffff";
+      ctx.fillRect(this.x - 7, this.y - 3, 14, 6);
+    }
+  }
+
   class MetalSlug extends PhysicsObject {
     constructor(x, y, vx, vy, owner = "enemy") {
       super(x, y, { name: "metal slug", mass: 0.2, radius: 5, magneticMass: 1, color: "#b8d5db" });
@@ -433,8 +446,9 @@
         new CrusherTrap(438, 246, 84, 26, "crusher"),
         new CrusherTrap(310, 477, 190, 18, "spikes")
       ];
-      this.objects.push(new ExplosiveBarrel(260, 330), new ExplosiveBarrel(680, 325));
+      this.objects.push(new ExplosiveBarrel(260, 330), new ExplosiveBarrel(680, 325), new EMPBattery(500, 140));
       this.explosions = [];
+      this.empFields = [];
       this.sparks = [];
       this.hitStop = 0;
       this.shakeAmount = 0;
@@ -500,6 +514,10 @@
       this.explosions = this.explosions.filter((effect) => {
         effect.life -= dt;
         return effect.life > 0;
+      });
+      this.empFields = this.empFields.filter((field) => {
+        field.life -= dt;
+        return field.life > 0;
       });
       this.update(this.hitStop > 0 ? 0 : dt);
       this.render();
@@ -661,6 +679,10 @@
           if (Math.hypot(dx, dy) > enemy.radius + object.radius) continue;
           const speed = Math.hypot(object.vx, object.vy);
           const damage = clamp(speed * object.mass / 230, 1, 8);
+          if (object.empBattery) {
+            this.activateEMP(object);
+            break;
+          }
           if (enemy.type === "golem" && enemy.armor > 0) {
             enemy.armor = Math.max(0, enemy.armor - damage);
             enemy.flash = 0.14;
@@ -688,6 +710,17 @@
       this.comboTimer = 4;
       const multiplier = Math.min(8, 1 + Math.floor((this.combo - 1) / 2));
       this.score += points * multiplier;
+    }
+
+    activateEMP(battery) {
+      const radius = 175;
+      for (const enemy of this.enemies) {
+        if (enemy.type === "golem" || Math.hypot(enemy.x - battery.x, enemy.y - battery.y) > radius) continue;
+        enemy.stun = Math.max(enemy.stun, 3);
+      }
+      battery.removed = true;
+      this.empFields.push({ x: battery.x, y: battery.y, radius, life: 3, maxLife: 3 });
+      this.awardCombo(150);
     }
 
     recharge(amount) {
@@ -900,6 +933,13 @@
         ctx.lineWidth = 5 * (1 - progress);
         ctx.beginPath();
         ctx.arc(effect.x, effect.y, 16 + progress * effect.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      for (const fieldEffect of this.empFields) {
+        ctx.strokeStyle = `rgba(94, 247, 255, ${fieldEffect.life / fieldEffect.maxLife})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(fieldEffect.x, fieldEffect.y, fieldEffect.radius, 0, Math.PI * 2);
         ctx.stroke();
       }
       this.player.render(ctx);
