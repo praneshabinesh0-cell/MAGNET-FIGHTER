@@ -894,17 +894,22 @@
     }
 
     createEnemy(type, x, y) {
-      if (type === "drone") return new ScrapDrone(x, y);
-      if (type === "shield") return new RiotShieldBot(x, y);
-      if (type === "golem") return new StoneGolem(x, y);
-      if (type === "colossus") return new ScrapColossus(x, y);
-      if (type === "sniper") return new RailgunSniper(x, y);
+      let enemy;
+      if (type === "drone") enemy = new ScrapDrone(x, y);
+      else if (type === "shield") enemy = new RiotShieldBot(x, y);
+      else if (type === "golem") enemy = new StoneGolem(x, y);
+      else if (type === "colossus") enemy = new ScrapColossus(x, y);
+      else if (type === "sniper") enemy = new RailgunSniper(x, y);
+      else if (type === "sovereign") enemy = new PolaritySovereign(x, y);
       if (type === "leech") {
-        const leech = new PolarityLeech(x, y);
-        if (this.levelIndex === 7) leech.jamRadius = 178;
-        return leech;
+        enemy = new PolarityLeech(x, y);
+        if (this.levelIndex === 7) enemy.jamRadius = 178;
       }
-      throw new Error(`Unknown enemy type: ${type}`);
+      if (!enemy) throw new Error(`Unknown enemy type: ${type}`);
+      const difficulty = 1 + this.levelIndex * 0.07 + this.waveIndex * 0.05;
+      enemy.hp = Math.ceil(enemy.hp * difficulty);
+      enemy.maxHp = enemy.hp;
+      return enemy;
     }
 
     createObject(type, x, y) {
@@ -938,6 +943,7 @@
       this.tutorialTimer = index === 0 ? 30 : 0;
       this.player.health = 100;
       this.player.energy = this.player.maxEnergy;
+      this.launchSpeed = 690 + index * 12;
       const level = this.levels[index];
       this.objects = level.objects.map(([type, x, y]) => this.createObject(type, x, y));
       this.hazards = level.hazards.map((hazard) => this.createHazard(hazard));
@@ -999,9 +1005,10 @@
       this.time += dt;
       this.waveBannerTimer = Math.max(0, this.waveBannerTimer - dt);
       if (this.pullHeld && this.player.energy > 0 && !this.isJammed()) {
-        this.player.energy = Math.max(0, this.player.energy - dt * (18 + this.orbiting.length * 3));
+        this.player.energy = Math.max(0, this.player.energy - dt * (18 + this.levelIndex * 0.7 + this.orbiting.length * 3));
       } else {
-        this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + dt * this.rechargeRate);
+        const balancedRecharge = Math.max(6, this.rechargeRate - this.levelIndex * 0.25);
+        this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + dt * balancedRecharge);
       }
       this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
       this.meleeFlash = Math.max(0, this.meleeFlash - dt);
@@ -1392,8 +1399,8 @@
         object.kineticImpact = true;
         object.hitEnemies = new Set();
         object.explosiveRepel = this.explosiveRepel;
-        object.vx = directionX * 690 + this.player.vx * 0.35;
-        object.vy = directionY * 690 + this.player.vy * 0.35;
+        object.vx = directionX * this.launchSpeed + this.player.vx * 0.35;
+        object.vy = directionY * this.launchSpeed + this.player.vy * 0.35;
       }
       this.orbiting = [];
     }
