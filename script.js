@@ -56,6 +56,53 @@
     }
   }
 
+  class Enemy extends PhysicsObject {
+    constructor(x, y, options = {}) {
+      super(x, y, {
+        mass: options.mass ?? 0.8,
+        radius: options.radius ?? 17,
+        magneticMass: options.magneticMass ?? 0,
+        color: options.color ?? "#b94f59",
+        name: options.name ?? "enemy"
+      });
+      this.hp = options.hp ?? 3;
+      this.maxHp = this.hp;
+      this.stun = 0;
+      this.knockbackResistance = options.knockbackResistance ?? 0.2;
+      this.flash = 0;
+      this.isEnemy = true;
+    }
+
+    takeDamage(amount, knockbackX = 0, knockbackY = 0) {
+      this.hp -= amount;
+      this.flash = 0.14;
+      this.vx += knockbackX * (1 - this.knockbackResistance);
+      this.vy += knockbackY * (1 - this.knockbackResistance);
+      if (this.hp <= 0) this.defeated = true;
+    }
+
+    updateEnemy(dt) {
+      this.stun = Math.max(0, this.stun - dt);
+      this.flash = Math.max(0, this.flash - dt);
+      this.update(dt);
+    }
+
+    render(ctx) {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.fillStyle = this.flash > 0 ? "#fff2cf" : this.color;
+      ctx.strokeStyle = this.stun > 0 ? "#70eaff" : "#f08c76";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#22191d";
+      ctx.fillRect(-this.radius * 0.45, -3, this.radius * 0.9, 6);
+      ctx.restore();
+    }
+  }
+
   class Player {
     constructor() {
       this.x = WIDTH / 2;
@@ -125,6 +172,7 @@
       this.pullHeld = false;
       this.repelHeld = false;
       this.orbiting = [];
+      this.enemies = [];
       this.meleeCooldown = 0;
       this.meleeFlash = 0;
       this.objects = [
@@ -229,6 +277,7 @@
         object.x = hitX;
         object.y = hitY;
       }
+      for (const enemy of this.enemies) enemy.updateEnemy(dt);
       this.resolveObjectCollisions();
     }
 
@@ -353,6 +402,7 @@
 
       this.renderTethers(ctx);
       for (const object of this.objects) object.render(ctx);
+      for (const enemy of this.enemies) enemy.render(ctx);
       this.player.render(ctx);
       if (this.meleeFlash > 0) {
         ctx.strokeStyle = `rgba(255, 231, 154, ${this.meleeFlash / 0.18})`;
