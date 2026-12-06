@@ -30,6 +30,7 @@
     }
 
     resolveEnemyImpacts() {
+      const previousEnemyCount = this.enemies.length;
       for (const object of this.objects) {
         if (!object.thrown || Math.hypot(object.vx, object.vy) < 180) continue;
         if (object.explosive && !object.exploded && this.enemies.some((enemy) =>
@@ -45,11 +46,19 @@
           const speed = Math.hypot(object.vx, object.vy);
           const damage = clamp(speed * object.mass / 230, 1, 8);
           enemy.takeDamage(damage, (object.vx / speed) * speed * 0.6, (object.vy / speed) * speed * 0.6);
+          this.recharge(6);
           object.hitEnemies.add(enemy);
         }
       }
       this.objects = this.objects.filter((object) => !object.removed);
       this.enemies = this.enemies.filter((enemy) => !enemy.defeated);
+      if (this.enemies.length < previousEnemyCount) {
+        this.recharge((previousEnemyCount - this.enemies.length) * 14);
+      }
+    }
+
+    recharge(amount) {
+      this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + amount);
     }
 
     detonate(barrel) {
@@ -305,6 +314,8 @@
       this.radius = 18;
       this.speed = 235;
       this.aim = 0;
+      this.energy = 100;
+      this.maxEnergy = 100;
     }
 
     update(dt, keys, mouse) {
@@ -365,6 +376,11 @@
       this.pullHeld = false;
       this.repelHeld = false;
       this.orbiting = [];
+      this.objects = [
+        new PhysicsObject(310, 190),
+        new PhysicsObject(650, 200, { color: "#7f6951" }),
+        new PhysicsObject(390, 385, { magneticMass: 2, mass: 3, radius: 22, color: "#697d85", name: "anchor" })
+      ];
       this.enemies = [new ScrapDrone(780, 130), new ScrapDrone(745, 400), new RiotShieldBot(790, 280)];
       for (const enemy of this.enemies) {
         if (enemy.shield) this.objects.push(enemy.shield);
@@ -379,11 +395,6 @@
       this.explosions = [];
       this.meleeCooldown = 0;
       this.meleeFlash = 0;
-      this.objects = [
-        new PhysicsObject(310, 190),
-        new PhysicsObject(650, 200, { color: "#7f6951" }),
-        new PhysicsObject(390, 385, { magneticMass: 2, mass: 3, radius: 22, color: "#697d85", name: "anchor" })
-      ];
       this.frame = this.frame.bind(this);
       window.addEventListener("keydown", (event) => {
         this.keys.add(event.code);
@@ -436,6 +447,11 @@
     update(dt) {
       if (this.state !== State.PLAYING) return;
       this.time += dt;
+      if (this.pullHeld && this.player.energy > 0) {
+        this.player.energy = Math.max(0, this.player.energy - dt * (18 + this.orbiting.length * 3));
+      } else {
+        this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + dt * 10);
+      }
       this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
       this.meleeFlash = Math.max(0, this.meleeFlash - dt);
       this.player.update(dt, this.keys, this.mouse);
@@ -451,7 +467,7 @@
       });
       for (const object of this.objects) {
         object.magnetized = false;
-        if (object.attached && object.owner && this.pullHeld && this.isInMagneticCone(object)) {
+        if (object.attached && object.owner && this.pullHeld && this.player.energy > 0 && this.isInMagneticCone(object)) {
           object.attached = false;
           object.owner.shield = null;
         }
@@ -462,7 +478,7 @@
           continue;
         }
         if (object.held) continue;
-        if (this.pullHeld && object.magneticMass === 2 && this.isInMagneticCone(object) && !this.grappleTarget) {
+        if (this.pullHeld && this.player.energy > 0 && object.magneticMass === 2 && this.isInMagneticCone(object) && !this.grappleTarget) {
           const dx = object.x - this.player.x;
           const dy = object.y - this.player.y;
           const distance = Math.hypot(dx, dy) || 1;
@@ -472,7 +488,7 @@
           this.grappleTarget = object;
           continue;
         }
-        if (this.pullHeld && object.magneticMass === 1 && this.isInMagneticCone(object)) {
+        if (this.pullHeld && this.player.energy > 0 && object.magneticMass === 1 && this.isInMagneticCone(object)) {
           const anchorX = this.player.x + Math.cos(this.player.aim) * 62;
           const anchorY = this.player.y + Math.sin(this.player.aim) * 62;
           const dx = anchorX - object.x;
@@ -498,7 +514,7 @@
       for (const enemy of this.enemies) {
         enemy.magnetized = false;
         if (enemy.held) continue;
-        if (this.pullHeld && enemy.magneticMass === 1 && this.isInMagneticCone(enemy)) {
+        if (this.pullHeld && this.player.energy > 0 && enemy.magneticMass === 1 && this.isInMagneticCone(enemy)) {
           const anchorX = this.player.x + Math.cos(this.player.aim) * 62;
           const anchorY = this.player.y + Math.sin(this.player.aim) * 62;
           const dx = anchorX - enemy.x;
@@ -672,6 +688,17 @@
         ctx.arc(this.player.x, this.player.y, 36 + (0.18 - this.meleeFlash) * 260, 0, Math.PI * 2);
         ctx.stroke();
       }
+      ctx.textAlign = "left";
+      ctx.font = "700 11px Segoe UI, sans-serif";
+      ctx.fillStyle = "#b9d1d7";
+      ctx.fillText("CAPACITOR", 24, 32);
+      ctx.fillStyle = "#182b33";
+      ctx.fillRect(24, 40, 170, 10);
+      const energyRatio = this.player.energy / this.player.maxEnergy;
+      ctx.fillStyle = energyRatio > 0.25 ? "#42e6ed" : "#ff765e";
+      ctx.fillRect(24, 40, 170 * energyRatio, 10);
+      ctx.strokeStyle = "#55737c";
+      ctx.strokeRect(24, 40, 170, 10);
       if (this.state === State.MENU) {
         ctx.textAlign = "center";
         ctx.fillStyle = "#eaf7fa";
