@@ -213,6 +213,40 @@
     }
   }
 
+  class RailgunSniper extends Enemy {
+    constructor(x, y) {
+      super(x, y, { name: "Railgun Sniper", hp: 5, mass: 1.2, radius: 17, magneticMass: 1, color: "#775c78" });
+      this.type = "sniper";
+      this.fireCooldown = 1.2;
+      this.lockTime = 0;
+      this.aimAngle = 0;
+    }
+
+    think(player, dt, fire) {
+      this.aimAngle = Math.atan2(player.y - this.y, player.x - this.x);
+      this.fireCooldown -= dt;
+      this.lockTime = Math.min(1, this.lockTime + dt * 0.65);
+      if (this.fireCooldown > 0 || this.lockTime < 1) return;
+      fire(new MetalSlug(this.x, this.y, Math.cos(this.aimAngle) * 620, Math.sin(this.aimAngle) * 620));
+      this.fireCooldown = 2.2;
+      this.lockTime = 0;
+    }
+
+    render(ctx) {
+      if (this.lockTime > 0) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 75, 82, ${0.22 + this.lockTime * 0.45})`;
+        ctx.lineWidth = this.lockTime > 0.75 ? 2 : 1;
+        ctx.beginPath();
+        ctx.moveTo(this.x, this.y);
+        ctx.lineTo(this.x + Math.cos(this.aimAngle) * 850, this.y + Math.sin(this.aimAngle) * 850);
+        ctx.stroke();
+        ctx.restore();
+      }
+      super.render(ctx);
+    }
+  }
+
   class TeslaCoil {
     constructor(x, y) {
       this.x = x;
@@ -386,7 +420,8 @@
         new ScrapDrone(780, 130),
         new ScrapDrone(745, 400),
         new RiotShieldBot(790, 280),
-        new StoneGolem(795, 435)
+        new StoneGolem(795, 435),
+        new RailgunSniper(180, 420)
       ];
       this.projectiles = [];
       for (const enemy of this.enemies) {
@@ -554,7 +589,8 @@
             this.orbiting.push(enemy);
           }
         } else {
-          enemy.chase(this.player, dt);
+          if (enemy.think) enemy.think(this.player, dt, (projectile) => this.projectiles.push(projectile));
+          else enemy.chase(this.player, dt);
         }
         enemy.updateEnemy(dt);
         const atWall = enemy.x < enemy.radius + 6 || enemy.x > WIDTH - enemy.radius - 6 ||
