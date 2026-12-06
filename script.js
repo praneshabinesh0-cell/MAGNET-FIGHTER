@@ -38,8 +38,8 @@
     { name: "Reactor Core Gauntlet", waves: [["sniper", "golem", "drone"], ["sniper", "shield", "golem"], ["sniper", "sniper", "golem", "drone"]],
       objects: [["anchor", 220, 270], ["barrel", 480, 180], ["battery", 480, 360], ["anchor", 740, 270]],
       hazards: [["crusher", 430, 250, 100, 32], ["tesla", 210, 140], ["tesla", 750, 400], ["spikes", 350, 500, 260, 18]] },
-    { name: "The Polarity Sovereign", waves: [["drone", "shield", "sniper"], ["golem", "leech", "sniper"], ["shield", "golem", "sniper", "leech"]],
-      objects: [["anchor", 240, 180], ["anchor", 720, 360], ["battery", 480, 270]],
+    { name: "The Polarity Sovereign", waves: [["drone", "shield", "sniper"], ["golem", "leech", "sniper"], ["sovereign"]],
+      objects: [["anchor", 240, 180], ["anchor", 720, 360], ["battery", 480, 270], ["generator", 220, 350], ["generator", 740, 190]],
       hazards: [["tesla", 210, 270], ["tesla", 750, 270], ["crusher", 440, 250, 80, 32]] }
   ];
 
@@ -139,6 +139,30 @@
       super.render(ctx);
       ctx.fillStyle = "#9bffff";
       ctx.fillRect(this.x - 7, this.y - 3, 14, 6);
+    }
+  }
+
+  class GeneratorPylon extends PhysicsObject {
+    constructor(x, y) {
+      super(x, y, { name: "generator pylon", mass: 3, radius: 24, magneticMass: 0, color: "#586c78" });
+      this.isGenerator = true;
+      this.hp = 8;
+      this.destroyed = false;
+    }
+
+    takeDamage(amount) {
+      this.hp -= amount;
+      if (this.hp <= 0) this.destroyed = true;
+    }
+
+    render(ctx) {
+      if (this.destroyed) return;
+      super.render(ctx);
+      ctx.strokeStyle = "#78edff";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.radius + 5, 0, Math.PI * 2);
+      ctx.stroke();
     }
   }
 
@@ -398,6 +422,61 @@
       ctx.stroke();
       super.render(ctx);
       ctx.restore();
+    }
+  }
+
+  class PolaritySovereign extends Enemy {
+    constructor(x, y) {
+      super(x, y, { name: "Polarity Sovereign", hp: 80, mass: 8, radius: 52, magneticMass: 0, color: "#8e426b", knockbackResistance: 0.94 });
+      this.type = "sovereign";
+      this.polarity = "pull";
+      this.polarityTimer = 4;
+      this.generators = [];
+    }
+
+    think(player, dt, fire, objects) {
+      this.polarityTimer -= dt;
+      if (this.polarityTimer <= 0) {
+        this.polarity = this.polarity === "pull" ? "repel" : "pull";
+        this.polarityTimer = 4;
+      }
+      const dx = this.x - player.x;
+      const dy = this.y - player.y;
+      const distance = Math.hypot(dx, dy) || 1;
+      if (this.polarity === "pull" && distance < 360) {
+        player.vx += (dx / distance) * 280 * dt;
+        player.vy += (dy / distance) * 280 * dt;
+      } else if (this.polarity === "repel") {
+        for (const object of objects) {
+          if (object.held || object.attached || object.isGenerator) continue;
+          const ox = object.x - this.x;
+          const oy = object.y - this.y;
+          const range = Math.hypot(ox, oy);
+          if (range > 250) continue;
+          const strength = range || 1;
+          object.vx += (ox / strength) * 240 * dt;
+          object.vy += (oy / strength) * 240 * dt;
+        }
+      }
+    }
+
+    takeDamage(amount, knockbackX = 0, knockbackY = 0) {
+      if (this.generators.some((generator) => !generator.destroyed)) {
+        this.flash = 0.08;
+        return;
+      }
+      super.takeDamage(amount, knockbackX, knockbackY);
+    }
+
+    render(ctx) {
+      ctx.save();
+      ctx.strokeStyle = this.polarity === "pull" ? "rgba(60, 222, 255, .35)" : "rgba(255, 91, 126, .35)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, 100 + Math.sin(this.polarityTimer * 2) * 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      super.render(ctx);
     }
   }
 
@@ -767,6 +846,7 @@
       });
       if (type === "barrel") return new ExplosiveBarrel(x, y);
       if (type === "battery") return new EMPBattery(x, y);
+      if (type === "generator") return new GeneratorPylon(x, y);
       throw new Error(`Unknown object type: ${type}`);
     }
 
@@ -800,6 +880,7 @@
         const [x, y] = spawnPoints[index % spawnPoints.length];
         const enemy = this.createEnemy(wave[index], x, y);
         this.enemies.push(enemy);
+        if (enemy.type === "sovereign") enemy.generators = this.objects.filter((object) => object.isGenerator);
         if (enemy.shield) this.objects.push(enemy.shield);
         if (enemy.plates) this.objects.push(...enemy.plates);
       }
@@ -931,7 +1012,7 @@
             this.orbiting.push(enemy);
           }
         } else {
-          if (enemy.think) enemy.think(this.player, dt, (projectile) => this.projectiles.push(projectile));
+          if (enemy.think) enemy.think(this.player, dt, (projectile) => this.projectiles.push(projectile), this.objects);
           else enemy.chase(this.player, dt);
         }
         enemy.updateEnemy(dt);
@@ -1008,10 +1089,20 @@
     resolveEnemyImpacts() {
       const previousEnemyCount = this.enemies.length;
       for (const object of this.objects) {
-        if (!object.thrown || Math.hypot(object.vx, object.vy) < 180) continue;
+        if (object.isGenerator || !object.thrown || Math.hypot(object.vx, object.vy) < 180) continue;
         if ((object.explosive || object.explosiveRepel) && !object.exploded && this.enemies.some((enemy) =>
           Math.hypot(enemy.x - object.x, enemy.y - object.y) <= enemy.radius + object.radius)) {
           this.detonate(object);
+          continue;
+        }
+        const speed = Math.hypot(object.vx, object.vy);
+        const damage = clamp(speed * object.mass / 230, 1, 8);
+        const generator = this.objects.find((pylon) => pylon.isGenerator && !pylon.destroyed &&
+          !object.hitEnemies.has(pylon) && Math.hypot(pylon.x - object.x, pylon.y - object.y) <= pylon.radius + object.radius);
+        if (generator) {
+          generator.takeDamage(damage);
+          object.hitEnemies.add(generator);
+          this.triggerImpact(object.x, object.y, object.vx, object.vy);
           continue;
         }
         for (const enemy of this.enemies) {
@@ -1019,8 +1110,6 @@
           const dx = enemy.x - object.x;
           const dy = enemy.y - object.y;
           if (Math.hypot(dx, dy) > enemy.radius + object.radius) continue;
-          const speed = Math.hypot(object.vx, object.vy);
-          const damage = clamp(speed * object.mass / 230, 1, 8);
           if (object.empBattery) {
             this.activateEMP(object);
             break;
