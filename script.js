@@ -382,6 +382,8 @@
       this.shakeAmount = 0;
       this.meleeCooldown = 0;
       this.meleeFlash = 0;
+      this.pulseCooldown = 0;
+      this.pulseFlash = 0;
       this.frame = this.frame.bind(this);
       window.addEventListener("keydown", (event) => {
         this.keys.add(event.code);
@@ -390,6 +392,8 @@
           event.preventDefault();
           this.meleeAttack();
         }
+        if ((event.code === "KeyE" || event.code === "ShiftLeft" || event.code === "ShiftRight") &&
+            this.state === State.PLAYING) this.polarityPulse();
       });
       window.addEventListener("keyup", (event) => this.keys.delete(event.code));
       this.canvas.addEventListener("pointermove", (event) => {
@@ -450,6 +454,8 @@
       }
       this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
       this.meleeFlash = Math.max(0, this.meleeFlash - dt);
+      this.pulseCooldown = Math.max(0, this.pulseCooldown - dt);
+      this.pulseFlash = Math.max(0, this.pulseFlash - dt);
       this.player.update(dt, this.keys, this.mouse);
       this.grappleTarget = null;
       this.orbiting = this.orbiting.filter((object) => this.objects.includes(object) || this.enemies.includes(object));
@@ -702,6 +708,34 @@
       }
     }
 
+    polarityPulse() {
+      if (this.pulseCooldown > 0 || this.player.energy < 25) return;
+      this.player.energy -= 25;
+      this.pulseCooldown = 2.4;
+      this.pulseFlash = 0.42;
+      for (const object of this.objects) {
+        if (object.held || object.attached) continue;
+        const dx = object.x - this.player.x;
+        const dy = object.y - this.player.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > 230) continue;
+        const strength = distance || 1;
+        object.vx += (dx / strength) * 520;
+        object.vy += (dy / strength) * 520;
+      }
+      for (const enemy of this.enemies) {
+        if (enemy.magneticMass !== 1) continue;
+        const dx = enemy.x - this.player.x;
+        const dy = enemy.y - this.player.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > 230) continue;
+        const strength = distance || 1;
+        enemy.stun = Math.max(enemy.stun, 1.1);
+        enemy.vx += (dx / strength) * 380;
+        enemy.vy += (dy / strength) * 380;
+      }
+    }
+
     render() {
       const ctx = this.ctx;
       ctx.save();
@@ -767,6 +801,14 @@
         ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.arc(this.player.x, this.player.y, 36 + (0.18 - this.meleeFlash) * 260, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (this.pulseFlash > 0) {
+        const progress = 1 - this.pulseFlash / 0.42;
+        ctx.strokeStyle = `rgba(93, 235, 255, ${this.pulseFlash / 0.42})`;
+        ctx.lineWidth = 5 * (1 - progress);
+        ctx.beginPath();
+        ctx.arc(this.player.x, this.player.y, progress * 230, 0, Math.PI * 2);
         ctx.stroke();
       }
       for (const spark of this.sparks) {
