@@ -260,6 +260,34 @@
     }
   }
 
+  class PolarityLeech extends Enemy {
+    constructor(x, y) {
+      super(x, y, { name: "Polarity Leech", hp: 4, mass: 0.9, radius: 16, magneticMass: 0, color: "#9850a8" });
+      this.type = "leech";
+      this.jamRadius = 138;
+    }
+
+    chase(player, dt) {
+      if (this.stun > 0) return;
+      const dx = player.x - this.x;
+      const dy = player.y - this.y;
+      const distance = Math.hypot(dx, dy) || 1;
+      this.vx += (dx / distance) * 40 * dt;
+      this.vy += (dy / distance) * 40 * dt;
+    }
+
+    render(ctx) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(199, 101, 255, .22)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.jamRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      super.render(ctx);
+      ctx.restore();
+    }
+  }
+
   class TeslaCoil {
     constructor(x, y) {
       this.x = x;
@@ -434,7 +462,8 @@
         new ScrapDrone(745, 400),
         new RiotShieldBot(790, 280),
         new StoneGolem(795, 435),
-        new RailgunSniper(180, 420)
+        new RailgunSniper(180, 420),
+        new PolarityLeech(620, 120)
       ];
       this.projectiles = [];
       for (const enemy of this.enemies) {
@@ -527,7 +556,7 @@
     update(dt) {
       if (this.state !== State.PLAYING) return;
       this.time += dt;
-      if (this.pullHeld && this.player.energy > 0) {
+      if (this.pullHeld && this.player.energy > 0 && !this.isJammed()) {
         this.player.energy = Math.max(0, this.player.energy - dt * (18 + this.orbiting.length * 3));
       } else {
         this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + dt * 10);
@@ -551,7 +580,7 @@
       });
       for (const object of this.objects) {
         object.magnetized = false;
-        if (object.attached && object.owner && this.pullHeld && this.player.energy > 0 && this.isInMagneticCone(object)) {
+        if (object.attached && object.owner && this.pullHeld && this.player.energy > 0 && !this.isJammed() && this.isInMagneticCone(object)) {
           object.attached = false;
           object.owner.shield = null;
         }
@@ -562,7 +591,7 @@
           continue;
         }
         if (object.held) continue;
-        if (this.pullHeld && this.player.energy > 0 && object.magneticMass === 2 && this.isInMagneticCone(object) && !this.grappleTarget) {
+        if (this.pullHeld && this.player.energy > 0 && !this.isJammed() && object.magneticMass === 2 && this.isInMagneticCone(object) && !this.grappleTarget) {
           const dx = object.x - this.player.x;
           const dy = object.y - this.player.y;
           const distance = Math.hypot(dx, dy) || 1;
@@ -572,7 +601,7 @@
           this.grappleTarget = object;
           continue;
         }
-        if (this.pullHeld && this.player.energy > 0 && object.magneticMass === 1 && this.isInMagneticCone(object)) {
+        if (this.pullHeld && this.player.energy > 0 && !this.isJammed() && object.magneticMass === 1 && this.isInMagneticCone(object)) {
           const anchorX = this.player.x + Math.cos(this.player.aim) * 62;
           const anchorY = this.player.y + Math.sin(this.player.aim) * 62;
           const dx = anchorX - object.x;
@@ -598,7 +627,7 @@
       for (const enemy of this.enemies) {
         enemy.magnetized = false;
         if (enemy.held) continue;
-        if (this.pullHeld && this.player.energy > 0 && enemy.magneticMass === 1 && this.isInMagneticCone(enemy)) {
+        if (this.pullHeld && this.player.energy > 0 && !this.isJammed() && enemy.magneticMass === 1 && this.isInMagneticCone(enemy)) {
           const anchorX = this.player.x + Math.cos(this.player.aim) * 62;
           const anchorY = this.player.y + Math.sin(this.player.aim) * 62;
           const dx = anchorX - enemy.x;
@@ -636,7 +665,7 @@
 
     updateProjectiles(dt) {
       for (const projectile of this.projectiles) {
-        if (projectile.owner === "enemy" && this.pullHeld && this.player.energy > 0 &&
+        if (projectile.owner === "enemy" && this.pullHeld && this.player.energy > 0 && !this.isJammed() &&
             this.isInMagneticCone(projectile)) {
           const speed = Math.max(560, Math.hypot(projectile.vx, projectile.vy) * 2);
           projectile.owner = "player";
@@ -805,6 +834,11 @@
           second.vy += (impulse * ny) / second.mass;
         }
       }
+    }
+
+    isJammed() {
+      return this.enemies.some((enemy) => enemy.type === "leech" && !enemy.defeated &&
+        Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y) < enemy.jamRadius);
     }
 
     isInMagneticCone(object) {
