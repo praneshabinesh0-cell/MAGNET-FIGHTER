@@ -18,7 +18,7 @@
       objects: [["crate", 250, 150], ["crate", 700, 380], ["anchor", 500, 460], ["barrel", 190, 360]],
       hazards: [["lava", 380, 180, 200, 180], ["spikes", 370, 255, 220, 22], ["crusher", 100, 235, 74, 30]] },
     { name: "Security Checkpoint", waves: [["shield", "drone", "drone"], ["shield", "shield", "drone"], ["shield", "drone", "drone", "drone"]],
-      objects: [["crate", 250, 250], ["barrel", 360, 270], ["barrel", 680, 300]],
+      objects: [["crate", 250, 190], ["crate", 250, 350], ["crate", 710, 190], ["crate", 710, 350], ["barrel", 360, 270], ["barrel", 680, 300]],
       hazards: [["crusher", 450, 180, 90, 28], ["crusher", 450, 330, 90, 28]] },
     { name: "High-Voltage Substation", waves: [["drone", "drone", "sniper"], ["shield", "drone", "sniper"], ["drone", "shield", "sniper", "drone"]],
       objects: [["crate", 280, 210], ["battery", 480, 270], ["anchor", 690, 390]],
