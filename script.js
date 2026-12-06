@@ -442,6 +442,10 @@
       this.meleeFlash = 0;
       this.pulseCooldown = 0;
       this.pulseFlash = 0;
+      this.score = 0;
+      this.combo = 0;
+      this.comboTimer = 0;
+      this.bestCombo = 0;
       this.frame = this.frame.bind(this);
       window.addEventListener("keydown", (event) => {
         this.keys.add(event.code);
@@ -514,6 +518,8 @@
       this.meleeFlash = Math.max(0, this.meleeFlash - dt);
       this.pulseCooldown = Math.max(0, this.pulseCooldown - dt);
       this.pulseFlash = Math.max(0, this.pulseFlash - dt);
+      this.comboTimer = Math.max(0, this.comboTimer - dt);
+      if (this.comboTimer === 0) this.combo = 0;
       this.player.update(dt, this.keys, this.mouse);
       this.grappleTarget = null;
       this.orbiting = this.orbiting.filter((object) => this.objects.includes(object) || this.enemies.includes(object));
@@ -663,14 +669,25 @@
           }
           this.triggerImpact(object.x, object.y, object.vx, object.vy);
           this.recharge(6);
+          this.awardCombo(100);
           object.hitEnemies.add(enemy);
         }
       }
       this.objects = this.objects.filter((object) => !object.removed);
       this.enemies = this.enemies.filter((enemy) => !enemy.defeated);
       if (this.enemies.length < previousEnemyCount) {
-        this.recharge((previousEnemyCount - this.enemies.length) * 14);
+        const defeated = previousEnemyCount - this.enemies.length;
+        this.recharge(defeated * 14);
+        for (let count = 0; count < defeated; count += 1) this.awardCombo(250);
       }
+    }
+
+    awardCombo(points) {
+      this.combo += 1;
+      this.bestCombo = Math.max(this.bestCombo, this.combo);
+      this.comboTimer = 4;
+      const multiplier = Math.min(8, 1 + Math.floor((this.combo - 1) / 2));
+      this.score += points * multiplier;
     }
 
     recharge(amount) {
@@ -923,6 +940,16 @@
       ctx.fillRect(24, 40, 170 * energyRatio, 10);
       ctx.strokeStyle = "#55737c";
       ctx.strokeRect(24, 40, 170, 10);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#d6e7ea";
+      ctx.font = "700 14px Segoe UI, sans-serif";
+      ctx.fillText(`SCORE ${this.score}`, WIDTH - 24, 34);
+      if (this.combo > 0) {
+        const multiplier = Math.min(8, 1 + Math.floor((this.combo - 1) / 2));
+        ctx.fillStyle = "#ffd26e";
+        ctx.font = "900 20px Segoe UI, sans-serif";
+        ctx.fillText(`${this.combo} HIT  x${multiplier}`, WIDTH - 24, 62);
+      }
       if (this.state === State.MENU) {
         ctx.textAlign = "center";
         ctx.fillStyle = "#eaf7fa";
