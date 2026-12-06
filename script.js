@@ -124,6 +124,7 @@
       this.player = new Player();
       this.pullHeld = false;
       this.repelHeld = false;
+      this.orbiting = [];
       this.objects = [
         new PhysicsObject(310, 190),
         new PhysicsObject(650, 200, { color: "#7f6951" }),
@@ -168,8 +169,18 @@
       if (this.state !== State.PLAYING) return;
       this.time += dt;
       this.player.update(dt, this.keys, this.mouse);
+      this.orbiting = this.orbiting.filter((object) => this.objects.includes(object));
+      this.orbiting.forEach((object, index) => {
+        const angle = this.player.aim + (index * Math.PI * 2) / Math.max(1, this.orbiting.length) + this.time * 2.4;
+        const orbitRadius = 52;
+        object.x = this.player.x + Math.cos(angle) * orbitRadius;
+        object.y = this.player.y + Math.sin(angle) * orbitRadius;
+        object.vx = this.player.vx;
+        object.vy = this.player.vy;
+      });
       for (const object of this.objects) {
         object.magnetized = false;
+        if (object.held) continue;
         if (this.pullHeld && object.magneticMass === 1 && this.isInMagneticCone(object)) {
           const anchorX = this.player.x + Math.cos(this.player.aim) * 62;
           const anchorY = this.player.y + Math.sin(this.player.aim) * 62;
@@ -180,6 +191,10 @@
           object.vx += (dx / distance) * force * dt;
           object.vy += (dy / distance) * force * dt;
           object.magnetized = true;
+          if (distance < 30 && this.orbiting.length < 3) {
+            object.held = true;
+            this.orbiting.push(object);
+          }
         }
         object.update(dt);
       }
