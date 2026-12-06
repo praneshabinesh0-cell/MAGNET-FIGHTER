@@ -103,6 +103,22 @@
     }
   }
 
+  class ScrapDrone extends Enemy {
+    constructor(x, y) {
+      super(x, y, { name: "Scrap Drone", hp: 3, mass: 0.65, radius: 15, magneticMass: 1, color: "#b85b58" });
+      this.type = "drone";
+    }
+
+    chase(player, dt) {
+      if (this.stun > 0) return;
+      const dx = player.x - this.x;
+      const dy = player.y - this.y;
+      const distance = Math.hypot(dx, dy) || 1;
+      this.vx += (dx / distance) * 90 * dt;
+      this.vy += (dy / distance) * 90 * dt;
+    }
+  }
+
   class Player {
     constructor() {
       this.x = WIDTH / 2;
@@ -172,7 +188,7 @@
       this.pullHeld = false;
       this.repelHeld = false;
       this.orbiting = [];
-      this.enemies = [];
+      this.enemies = [new ScrapDrone(780, 130), new ScrapDrone(745, 400)];
       this.meleeCooldown = 0;
       this.meleeFlash = 0;
       this.objects = [
@@ -232,7 +248,7 @@
       this.meleeFlash = Math.max(0, this.meleeFlash - dt);
       this.player.update(dt, this.keys, this.mouse);
       this.grappleTarget = null;
-      this.orbiting = this.orbiting.filter((object) => this.objects.includes(object));
+      this.orbiting = this.orbiting.filter((object) => this.objects.includes(object) || this.enemies.includes(object));
       this.orbiting.forEach((object, index) => {
         const angle = this.player.aim + (index * Math.PI * 2) / Math.max(1, this.orbiting.length) + this.time * 2.4;
         const orbitRadius = 52;
@@ -277,7 +293,28 @@
         object.x = hitX;
         object.y = hitY;
       }
-      for (const enemy of this.enemies) enemy.updateEnemy(dt);
+      for (const enemy of this.enemies) {
+        enemy.magnetized = false;
+        if (enemy.held) continue;
+        if (this.pullHeld && enemy.magneticMass === 1 && this.isInMagneticCone(enemy)) {
+          const anchorX = this.player.x + Math.cos(this.player.aim) * 62;
+          const anchorY = this.player.y + Math.sin(this.player.aim) * 62;
+          const dx = anchorX - enemy.x;
+          const dy = anchorY - enemy.y;
+          const distance = Math.hypot(dx, dy) || 1;
+          const force = Math.min(1150, distance * 10) / enemy.mass;
+          enemy.vx += (dx / distance) * force * dt;
+          enemy.vy += (dy / distance) * force * dt;
+          enemy.magnetized = true;
+          if (distance < 30 && this.orbiting.length < 3) {
+            enemy.held = true;
+            this.orbiting.push(enemy);
+          }
+        } else {
+          enemy.chase(this.player, dt);
+        }
+        enemy.updateEnemy(dt);
+      }
       this.resolveObjectCollisions();
     }
 
@@ -423,7 +460,7 @@
     }
 
     renderTethers(ctx) {
-      const active = this.objects.filter((object) => object.magnetized);
+      const active = this.objects.concat(this.enemies).filter((object) => object.magnetized);
       if (active.length === 0) return;
       const startX = this.player.x + Math.cos(this.player.aim) * 22;
       const startY = this.player.y + Math.sin(this.player.aim) * 22;
